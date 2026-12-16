@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "mode": "learn_first",
+  "daily_minutes": "30-45 分钟",
+  "current_week": "week1",
+  "current_day_id": "w1_day1",
+  "principle": "第 1 周 5 个固定核心点全部变绿（🟢 已掌握）才解锁第 2 周，稳扎稳打不赶进度。",
+  "weeks": [
+    {
+      "id": "week1",
+      "title": "第 1 周 · 被动器件与基础（先把固定知识彻底搞懂）",
+      "short": "第 1 周 · 被动器件",
+      "unlocked": true,
+      "pass_rule": "5 个固定知识点全部达标（🟢 已掌握）后解锁第 2 周",
+      "milestones": [
+        {
+          "concept_id": "C1-IND",
+          "title": "功率电感：Irms vs Isat 与磁芯饱和",
+          "status": "open",
+          "target_day": "Day 2",
+          "drills": [
+            "W1P-01",
+            "W1P-02"
+          ]
+        },
+        {
+          "concept_id": "C1-FB",
+          "title": "磁珠 vs 电感 & 地平面为什么不能乱串磁珠",
+          "status": "open",
+          "target_day": "Day 3",
+          "drills": [
+            "W1P-03",
+            "W1P-04"
+          ]
+        },
+        {
+          "concept_id": "C1-RES",
+          "title": "贴片电阻耐压红线 & 四线开尔文采样",
+          "status": "open",
+          "target_day": "Day 4",
+          "drills": [
+            "W1P-05",
+            "W1P-06"
+          ]
+        },
+        {
+          "concept_id": "C1-CAP",
+          "title": "MLCC 电容：直流偏压、温漂与自谐振",
+          "status": "open",
+          "target_day": "Day 5",
+          "drills": [
+            "DIAG-01",
+            "W1-01"
+          ]
+        },
+        {
+          "concept_id": "C1-RC",
+          "title": "RC 低通滤波、dB 秒算与电压跟随器",
+          "status": "open",
+          "target_day": "Day 5",
+          "drills": [
+            "W1-04"
+          ]
+        }
+      ],
+      "days": [
+        {
+          "id": "w1_day1",
+          "label": "Day 1 · 摸底定位",
+          "title": "3 题快速摸底：定位模电 / 数电 / 开关器件真实水位",
+          "status": "active",
+          "concept_id": "C1-CAP",
+          "summary": "先盲答 3 道摸底诊断题（DIAG-01 ~ DIAG-03），再用工具箱的交互仿真实验室建立直观物理画面，最后在「我的笔记」记下今天的第一个收获。",
+          "tasks": [
+            "① 完成 3 道摸底诊断题（DIAG-01 / DIAG-02 / DIAG-03）",
+            "② 去「🛠️ 工具箱」拖动 Buck / MLCC / I2C 滑块建立波形直觉",
+            "③ 打开「📝 我的笔记」写下你的第一条今日学习记录"
+          ],
+          "drill_ids": [
+            "DIAG-01",
+            "DIAG-02",
+            "DIAG-03"
+          ]
+        },
+        {
+          "id": "w1_day2",
+          "label": "Day 2",
+          "title": "只搞懂 1 件事：功率电感（Irms vs Isat 与磁芯饱和）",
+          "status": "pending",
+          "concept_id": "C1-IND",
+          "summary": "预计 30 分钟：先花 1 分钟看「电感白话速懂卡」，再去波形实验室拖一拖 Buck 电感，最后做 2 道白话巩固题。",
+          "tasks": [
+            "① 看 1 分钟白话卡：功率电感 Irms / Isat / 海绵饱和",
+            "② 做巩固题 W1P-01（分清 Irms 与 Isat 选电感）",
+            "③ 做巩固题 W1P-02（看波形抓磁饱和与高温降额）"
+          ],
+          "drill_ids": [
+            "W1P-01",
+            "W1P-02"
+          ]
+        },
+        {
+          "id": "w1_day3",
+          "label": "Day 3",
+          "title": "只搞懂 1 件事：磁珠 vs 电感 & 地平面回流",
+          "status": "pending",
+          "concept_id": "C1-FB",
+          "summary": "预计 30 分钟：看懂「磁珠靠发热吃噪声、电感只反弹易共振」，分清哪里能串磁珠、哪里绝对不能串。",
+          "tasks": [
+            "① 看 1 分钟白话卡：磁珠 vs 电感",
+            "② 做巩固题 W1P-03（3 个真实场景挑器件）",
+            "③ 做巩固题 W1P-04（核电与地平面抓错）"
+          ],
+          "drill_ids": [
+            "W1P-03",
+            "W1P-04"
+          ]
+        },
+        {
+          "id": "w1_day4",
+          "label": "Day 4",
+          "title": "只搞懂 1 件事：电阻耐压红线 & 四线开尔文采样",
+          "status": "pending",
+          "concept_id": "C1-RES",
+          "summary": "预计 30 分钟：背熟 4 个贴片封装耐压值，看懂大电流采样为什么不能随便在铜皮上引线。",
+          "tasks": [
+            "① 看 1 分钟白话卡：电阻耐压与四线开尔文",
+            "② 做巩固题 W1P-05（高压分压挑封装与串联）",
+            "③ 做巩固题 W1P-06（10mΩ 采样误差与开尔文画法）"
+          ],
+          "drill_ids": [
+            "W1P-05",
+            "W1P-06"
+          ]
+        },
+        {
+          "id": "w1_day5",
+          "label": "Day 5",
+          "title": "补齐收尾：MLCC 降额选型 + RC 与 dB 速算",
+          "status": "pending",
+          "concept_id": "C1-RC",
+          "summary": "预计 30 分钟：拿下 W1-01（MLCC 偏压与温度介质）和 W1-04（RC 截止频率、-20dB 与电压跟随器）。",
+          "tasks": [
+            "① 看 MLCC 与 RC 两张 1 分钟白话卡",
+            "② 完成 W1-01 与 W1-04 并自检参考要点"
+          ],
+          "drill_ids": [
+            "W1-01",
+            "W1-04"
+          ]
+        },
+        {
+          "id": "w1_day6",
+          "label": "Day 6",
+          "title": "第 1 周 5 点通关验收 → 解锁第 2 周",
+          "status": "pending",
+          "concept_id": "C1-IND",
+          "summary": "完成综合验收题 W1-PASS-01，确认第 1 周 5 个固定核心点全部吃透后解锁第 2 周！",
+          "tasks": [
+            "完成第 1 周综合通关快测 W1-PASS-01"
+          ],
+          "drill_ids": [
+            "W1-PASS-01"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "week2",
+      "title": "第 2 周 · 二极管 / 三极管 / MOSFET 进阶",
+      "short": "第 2 周 · 开关器件",
+      "unlocked": false,
+      "pass_rule": "通关第 1 周后解锁：攻克肖特基/TVS、三极管饱和、MOS 米勒平台与开关损耗"
+    },
+    {
+      "id": "week3",
+      "title": "第 3 周 · 运放与比较器",
+      "short": "第 3 周 · 运放比较器",
+      "unlocked": false,
+      "pass_rule": "通关第 2 周后解锁：差分采样、压摆率/带宽、滞回比较器、自激振荡"
+    },
+    {
+      "id": "week4",
+      "title": "第 4 周 · LDO 与 Buck 开关电源核心",
+      "short": "第 4 周 · 电源核心",
+      "unlocked": false,
+      "pass_rule": "通关第 3 周后解锁：LDO 热耗、Buck 手算、规范测纹波、自举与热回路"
+    },
+    {
+      "id": "week5",
+      "title": "第 5 周 · 数字电路与常用接口",
+      "short": "第 5 周 · 数字接口",
+      "unlocked": false,
+      "pass_rule": "通关第 4 周后解锁：跨电平反灌、Setup/Hold、悬空功耗、CAN/RS485、上电时序"
+    },
+    {
+      "id": "week6",
+      "title": "第 6 周 · 高速入门与整板排错",
+      "short": "第 6 周 · 高速排错",
+      "unlocked": false,
+      "pass_rule": "通关第 5 周后解锁：串联端接、跨分割回流、Zynq DDR3、上电短路排错"
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "projects": [
+    {
+      "id": "power_81ch",
+      "name": "81 路电源功率板设计",
+      "role_alignment": "电源硬件研发 / 高端板级硬件",
+      "summary": "重点打造工程定量计算 + 热设计 + 实测闭环，成为面试官追问不倒的核心项目。",
+      "checklist": [
+        {
+          "id": "p81_1",
+          "phase": "架构与方案",
+          "title": "81 路供电树与总功率/效率预算表",
+          "detail": "明确每路电压/电流、拓扑选型依据（Buck vs LDO vs 恒流）、分组控制与最坏满载总功耗。",
+          "related_questions": ["W4-01", "W4-02"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "p81_2",
+          "phase": "器件选型与计算",
+          "title": "电感 Isat/Irms 与 MLCC 直流偏压降额核算",
+          "detail": "按最大峰值电流留 ≥25% Isat 裕量；核对所有输出电容在工作电压+高温下的真实有效容值。",
+          "related_questions": ["DIAG-01", "W1-01", "W1-02"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "p81_3",
+          "phase": "器件选型与计算",
+          "title": "功率 MOS 导通损耗 + 开关损耗 + 结温热核算",
+          "detail": "区分上/下管主导损耗（Rds_on vs Qg），核算铜厚、散热过孔阵列及温升裕量。",
+          "related_questions": ["DIAG-02", "W2-03", "W2-04"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "p81_4",
+          "phase": "保护与检测电路",
+          "title": "电流采样、过流/过压保护与防反接缓启动设计",
+          "detail": "确认高端采样 CMRR、采样电阻开尔文接法、滞回比较器阈值窗口与防反接浪涌控制。",
+          "related_questions": ["W1-05", "W2-05", "W3-01", "W3-04"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "p81_5",
+          "phase": "PCB Layout",
+          "title": "多路 Buck 热回路最小化 & PGND/AGND 回流规划",
+          "detail": "输入电容紧贴芯片，SW 紧凑不作天线，FB 远离干扰源，多路地平面防互相串扰。",
+          "related_questions": ["W4-05", "W6-02"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "p81_6",
+          "phase": "实测与简历闭环",
+          "title": "实测满载效率、规范纹波（弹簧针+20MHz）、动态负载与热成像",
+          "detail": "沉淀至少 4 组量化实测数据 + 2 个真实硬件排错案例，直接转化为简历核心亮点。",
+          "related_questions": ["W4-03", "W6-04"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "zynq_7020",
+      "name": "Zynq-7020 核心板制作",
+      "role_alignment": "高速数字硬件研发 / FPGA 软硬协同",
+      "summary": "覆盖 BGA 扇出、多路电源时序、DDR3 高速布线与裸板 Bring-up，是高速硬件面试试金石。",
+      "checklist": [
+        {
+          "id": "z7_1",
+          "phase": "电源与时序",
+          "title": "Zynq 电源树（1.0V/1.8V/1.5V/3.3V）与 PG→EN 上电时序",
+          "detail": "满足官方上电/下电顺序约束，配备可靠复位监控芯片（PS_POR_B）与去耦电容矩阵。",
+          "related_questions": ["DIAG-01", "W4-04", "W5-05"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "z7_2",
+          "phase": "叠层与阻抗",
+          "title": "6/8 层叠层结构设计与 50Ω 单端 / 90Ω、100Ω 差分阻抗核算",
+          "detail": "记录板厂叠层参数、线宽线距，确保高速信号完整参考平面无跨分割。",
+          "related_questions": ["W6-01", "W6-02"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "z7_3",
+          "phase": "DDR3 高速设计",
+          "title": "DDR3 Fly-by 拓扑、VTT/VREF 供电与组内/组间等长规则",
+          "detail": "完整核对 DQ-DQS 组内等长、ADD/CMD-CLK 等长与终端电阻匹配，备妥简历问答口径。",
+          "related_questions": ["W6-03"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "z7_4",
+          "phase": "接口与电平",
+          "title": "Bank IO 电平域核查、I2C/QSPI/RGMII/USB 外设电路检查",
+          "detail": "确认跨电压域电平转换、I2C 上拉阻值、时钟串联端接位置与 ESD 防护。",
+          "related_questions": ["DIAG-03", "W5-01", "W5-04", "W6-01"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "z7_5",
+          "phase": "Bring-up 调试",
+          "title": "裸板阻抗排查 → 上电时序波形实测 → JTAG/QSPI/串口启动通",
+          "detail": "记录每路电源空载/满载波形、时钟晶振起振波形与任何焊接/原理图 Bug 的定位过程。",
+          "related_questions": ["W4-03", "W6-04"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        },
+        {
+          "id": "z7_6",
+          "phase": "软硬协同验证",
+          "title": "DDR3 压力烤机测试 + Vivado/Vitis 外设环回自检工程",
+          "detail": "证明板子不仅能亮灯，还能长时间高速稳定运行，同时展示 FPGA/嵌入式软硬协同能力。",
+          "related_questions": ["W5-02", "W6-03"],
+          "done": false,
+          "measured_value": "",
+          "notes": ""
+        }
+      ]
+    }
+  ]
+}

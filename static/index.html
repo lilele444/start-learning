@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HW-LAB · 硬件研发白话教练</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">HW</div>
+        <div>
+          <div class="brand-title">HW-LAB 教练</div>
+          <div class="brand-sub">先搞懂 · 再练会 · 通关制</div>
+        </div>
+      </div>
+
+      <div class="readiness-box">
+        <div class="readiness-head">
+          <span class="readiness-label">第 1 周通关进度</span>
+          <span class="readiness-pct" id="sb-w1-count">0/5</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="sb-bar" style="width: 0%"></div>
+        </div>
+        <div class="readiness-meta">
+          <span id="sb-w1-tip">5 点全绿解锁第 2 周</span>
+          <span id="sb-pending"></span>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-btn active" data-view="today">
+          <span class="nav-left"><span>🧭</span><span>今日学习</span></span>
+        </button>
+        <button class="nav-btn" data-view="practice">
+          <span class="nav-left"><span>🎯</span><span>刷题练手</span></span>
+          <span class="nav-badge" id="nav-badge-practice"></span>
+        </button>
+        <button class="nav-btn" data-view="notes">
+          <span class="nav-left"><span>📝</span><span>我的笔记</span></span>
+          <span class="nav-badge" id="nav-badge-notes"></span>
+        </button>
+        <button class="nav-btn" data-view="study">
+          <span class="nav-left"><span>📘</span><span>白话速记卡</span></span>
+          <span class="nav-badge" id="nav-badge-weak"></span>
+        </button>
+        <button class="nav-btn" data-view="tools">
+          <span class="nav-left"><span>🛠️</span><span>工具箱</span></span>
+          <span class="nav-badge" id="nav-badge-pending"></span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-pill">
+          <span class="sync-dot" id="sync-dot"></span>
+          <span id="sync-text">已直连本地服务</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" id="btn-theme" style="flex:1;justify-content:center;">🌙 暗黑</button>
+          <button class="btn btn-sm" id="btn-sync-now" title="立即同步导师最新评改">🔄 同步</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area" id="main-area">
+      <div class="empty-state">正在加载学习工作台...</div>
+    </main>
+  </div>
+
+  <!-- Schematic Lightbox Modal -->
+  <div class="modal-backdrop" id="sch-modal">
+    <div class="modal-panel">
+      <div class="row-between" style="margin-bottom:10px;">
+        <strong id="sch-modal-title" style="font-size:14px;">电路图详情</strong>
+        <button class="btn btn-sm" id="sch-modal-close">✕ 关闭</button>
+      </div>
+      <div id="sch-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Floating Real-Time Q&A Trigger & Slide-Over Drawer -->
+  <button class="qa-fab" id="qa-fab" title="随时提问，实时解答疑惑">
+    <span>💬</span><span>随时提问</span>
+    <span class="qa-fab-dot" id="qa-fab-dot" style="display:none;"></span>
+  </button>
+
+  <aside class="qa-drawer" id="qa-drawer" aria-label="实时白话问答框">
+    <div class="qa-header">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+        <strong style="font-size:15px;white-space:nowrap;">💬 答疑</strong>
+        <span class="badge" id="qa-mode-badge" style="overflow:hidden;text-overflow:ellipsis;">⚡ 本地秒回</span>
+      </div>
+      <div style="display:flex;gap:3px;align-items:center;flex-shrink:0;">
+        <button class="btn btn-sm btn-ghost" id="qa-btn-settings" title="配置在线大模型 API / Ollama" style="white-space:nowrap;">⚙️ 设置</button>
+        <button class="btn btn-sm btn-ghost" id="qa-btn-clear" title="清空问答记录" style="white-space:nowrap;">清空</button>
+        <button class="btn btn-sm btn-ghost" id="qa-btn-close" title="收起问答框">✕</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Inline LLM Settings Panel -->
+    <div class="qa-settings" id="qa-settings" style="display:none;">
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+        默认「零配置本地秒回」免 Key 即可用；填入 API Key 保存后立刻切换<strong>真·流式实时 AI 答疑</strong>（Key 仅存你本机）。
+      </div>
+      <div class="qa-field">
+        <label for="qa-cfg-provider">引擎预设</label>
+        <select id="qa-cfg-provider"></select>
+      </div>
+      <div id="qa-llm-fields">
+        <div class="qa-field">
+          <label for="qa-cfg-url">Base URL（OpenAI 兼容地址）</label>
+          <input type="text" id="qa-cfg-url" placeholder="https://api.deepseek.com/v1" />
+        </div>
+        <div class="qa-field">
+          <label for="qa-cfg-model">模型名（Model）</label>
+          <input type="text" id="qa-cfg-model" placeholder="deepseek-flash" />
+        </div>
+        <div class="qa-field">
+          <label for="qa-cfg-key">API Key <span id="qa-cfg-key-hint" style="color:var(--success);font-weight:500;"></span></label>
+          <input type="password" id="qa-cfg-key" placeholder="留空表示保持已存 Key 不变" autocomplete="off" />
+        </div>
+        <div class="qa-field">
+          <label for="qa-cfg-proxy-mode">网络连接方式</label>
+          <select id="qa-cfg-proxy-mode">
+            <option value="system">跟随系统代理（默认）</option>
+            <option value="direct">直连（不走系统代理，DeepSeek / 通义 / 硅基流动推荐）</option>
+            <option value="custom">自定义代理地址</option>
+          </select>
+        </div>
+        <div class="qa-field" id="qa-cfg-proxy-url-wrap" style="display:none;">
+          <label for="qa-cfg-proxy-url">代理地址（如 http://127.0.0.1:7897）</label>
+          <input type="text" id="qa-cfg-proxy-url" placeholder="http://127.0.0.1:7897" />
+        </div>
+      </div>
+      <div class="row-between" style="margin-top:10px;">
+        <button type="button" class="btn btn-sm" id="qa-cfg-test">🔌 测试连通</button>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-sm btn-ghost" id="qa-cfg-cancel">收起</button>
+          <button type="button" class="btn btn-sm btn-primary" id="qa-cfg-save">💾 保存设置</button>
+        </div>
+      </div>
+      <div id="qa-cfg-status" style="font-size:12px;margin-top:6px;"></div>
+    </div>
+
+    <!-- Context Bar -->
+    <div class="qa-ctx-bar">
+      <span id="qa-ctx-label" class="qa-ctx-text">全局模式</span>
+      <div style="display:flex;gap:10px;align-items:center;flex-shrink:0;">
+        <label class="qa-chk-lbl" title="自动带上当前正在看的题目/白话卡"><input type="checkbox" id="qa-use-ctx" checked /> 带上下文</label>
+        <label class="qa-chk-lbl" title="刷题时只讲大白话原理不直接报答案"><input type="checkbox" id="qa-spoiler-free" checked /> 防剧透</label>
+      </div>
+    </div>
+
+    <!-- Message Stream -->
+    <div class="qa-messages" id="qa-messages"></div>
+
+    <!-- Quick Chips -->
+    <div class="qa-chips" id="qa-chips"></div>
+
+    <!-- Input Composer -->
+    <div class="qa-composer">
+      <textarea id="qa-input" rows="2" placeholder="哪里没懂直接问（如：什么是磁饱和？/ 10k 10nF 截止频率）Enter 发送"></textarea>
+      <button class="btn btn-primary" id="qa-send">发送</button>
+    </div>
+  </aside>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/schematics.js"></script>
+  <script src="/simulators.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

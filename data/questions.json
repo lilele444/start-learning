@@ -1,0 +1,2792 @@
+{
+  "meta": {
+    "version": 1,
+    "updated_at": "2026-12-16 15:22:32",
+    "description": "HW-LAB 6周硬件研发以题带学题库（含摸底诊断 + 第1-6周核心工程题）"
+  },
+  "questions": [
+    {
+      "id": "DIAG-01",
+      "stage": "diagnostic",
+      "stage_label": "摸底诊断",
+      "category": "被动器件",
+      "difficulty": "直觉概念",
+      "title": "MLCC 直流偏压与多值去耦电容并联",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "MLCC直流偏压",
+        "去耦电容",
+        "ESR/ESL",
+        "自谐振频率"
+      ],
+      "schematic": "mlcc_decouple",
+      "prompt": "你给一块 5V 电源轨选了一颗 10uF / 10V / 0603 / X5R 的贴片陶瓷电容（MLCC）做滤波，并在芯片引脚旁并联了一颗 0.1uF（0402）电容。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "这颗 10uF / 10V / 0603 / X5R 电容实际加在 5V 直流电压下工作时，它的真实有效容值大概还是 10uF 吗？为什么？",
+          "placeholder": "写下你的判断和物理/器件原因..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "给芯片电源引脚配去耦电容时，为什么常把 10uF 和 0.1uF 并联，而不是只放一颗更大的 10uF？",
+          "placeholder": "从频率特性、寄生参数的角度解释..."
+        }
+      ],
+      "hint": "思考两点：II 类铁电介质陶瓷（X5R/X7R）在外加直流电场下的介电常数变化；以及实际电容并不是理想电容，还串联着 ESR 和 ESL。",
+      "mentor_rubric": [
+        "直流偏压效应（DC Bias）：X5R/X7R 属于二类高介电常数陶瓷，小封装（0603）+ 低耐压（10V）在 5V 偏压下有效容值常跌掉 50%~70% 以上，工程上常留 2x 以上耐压或查厂商 DC Bias 曲线、改大封装。",
+        "实际电容等效为 R-L-C 串联，存在自谐振频率 SRF = 1/(2π√(LC))；高于 SRF 后呈感性失去滤波能力。大容值大封装 ESL 大、SRF 低（滤低频提供储能），小容值小封装（0402 0.1uF）SRF 高（滤高频噪声），并联可拓宽低阻抗频段（同时注意并联反谐振峰）。"
+      ],
+      "specs": [
+        {
+          "k": "电源轨与环境",
+          "v": "5.0V 直流供电，常温 25℃，负载芯片为数字 IC（高速开关噪声覆盖 1MHz ~ 100MHz）"
+        },
+        {
+          "k": "电容 C1 参数",
+          "v": "标称 10uF / 额定耐压 10V / 0603 封装 / X5R（II类铁电陶瓷），典型 ESL ≈ 1.0 nH"
+        },
+        {
+          "k": "电容 C2 参数",
+          "v": "标称 0.1uF / 额定耐压 16V / 0402 封装 / X7R，典型 ESL ≈ 0.45 nH"
+        },
+        {
+          "k": "工程目标",
+          "v": "确保芯片电源引脚在 DC ~ 100MHz 频段内对地阻抗足够低"
+        }
+      ],
+      "concept_id": "C1-CAP",
+      "sources": [
+        {
+          "org": "Murata (村田)",
+          "doc_id": "MLCC DC-Bias & SimSurfing",
+          "title": "GRM188R61A106ME69 (10uF/10V/0603/X5R) 直流偏压与阻抗-频率实测指南",
+          "note": "官网 SimSurfing 工具可直接查询任意封装/耐压/材质 MLCC 的 DC-Bias 衰减曲线与自谐振频率 SRF。"
+        },
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "UG933",
+          "title": "Zynq-7000 SoC PCB Design Guide (Power Distribution & Decoupling)",
+          "note": "官方规定 Zynq-7000 各电源轨大/中/小多档位去耦电容配置与布局要求。"
+        }
+      ]
+    },
+    {
+      "id": "DIAG-02",
+      "stage": "diagnostic",
+      "stage_label": "摸底诊断",
+      "category": "功率开关",
+      "difficulty": "直觉概念",
+      "title": "NMOS 低边开关选型与高边驱动陷阱",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "MOSFET选型",
+        "Vgs(th)与Rds(on)",
+        "高边驱动"
+      ],
+      "schematic": "nmos_low_high",
+      "prompt": "用一颗 NMOS 管控制一个 12V / 2A 阻性负载（LOAD，等效电阻 6Ω）的通断，控制信号来自 MCU 的 3.3V GPIO 直接连到栅极 G（两种接法见上方原理图）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "在低边开关接法（S 极接地，D 极接负载再到 12V）下，除了耐压 Vds 和最大电流 Id，你最必须查手册里哪两个关键参数，才能保证 3.3V GPIO 能把它彻底导通且不严重发烫？",
+          "placeholder": "写出具体参数名，以及看手册时容易踩什么坑..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果把这颗 NMOS 挪到高边（D 极接 12V，S 极接负载再到地），依然用 3.3V GPIO 直接连 G 极，还能正常完全导通吗？负载两端实际大概能得到多少伏？",
+          "placeholder": "从 Vgs = Vg - Vs 的角度推导一下..."
+        }
+      ],
+      "hint": "不要只盯着开启阈值电压 Vgs(th)；高边接法时，S 极电压不再是 0V，而是跟着负载电压抬升。",
+      "mentor_rubric": [
+        "不能只看 Vgs(th)（那是微安级刚开启门槛），必须核对 Vgs = 3.3V（或 2.5V/3.0V 测试条件）下对应的 Rds(on) 导通电阻（确保是逻辑电平 MOS），以及结到环境热阻 RθJA / 功率损耗 I²·Rds(on)（高速开关还需看 Qg）。",
+        "高边 NMOS 不能靠 3.3V 直接完全打开：一旦导通，Vs 上升，因为 Vgs = Vg - Vs 必须 > Vgs(th)，所以 Vs 最高只能被钳位在 3.3V - Vgs(th) 左右（源极跟随器状态），MOS 管工作在线性区承受极大压降并剧烈发烫。高边 NMOS 需要自举电路/电荷泵把 Vg 抬高到 12V + Vgs_on，或改用 PMOS。"
+      ],
+      "specs": [
+        {
+          "k": "供电与控制",
+          "v": "主电源 VCC = 12V 直流；控制信号为 MCU GPIO（输出高 3.3V / 低 0V，驱动能力 8mA）"
+        },
+        {
+          "k": "负载 LOAD 定义",
+          "v": "纯阻性直流负载（如加热片/灯珠/功率模块），额定 12V / 2A（等效电阻 R_load = 6Ω）"
+        },
+        {
+          "k": "待选 NMOS 典型值",
+          "v": "假设该管耐压 Vds_max = 30V、Id_max = 10A、开启阈值 Vgs(th) = 1.5V ~ 2.5V"
+        },
+        {
+          "k": "工程要求",
+          "v": "开关导通时压降尽量小（< 0.1V）、不严重发烫、关断彻底"
+        }
+      ],
+      "concept_id": "C0-MOS",
+      "sources": [
+        {
+          "org": "Alpha & Omega",
+          "doc_id": "AO3400A / AO3401A Datasheet",
+          "title": "常用 30V 逻辑电平 NMOS / PMOS 真实数据手册",
+          "note": "展示 Vgs(th)@250uA 与 Rds(on)@2.5V/4.5V/10V 的区别，以及 ±12V/±20V 最大 Vgs 栅氧耐压红线。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA462",
+          "title": "Semiconductor and IC Package Thermal Metrics",
+          "note": "官方定义结到环境热阻 RθJA 及稳态结温核算公式 Tj = Ta + P × RθJA。"
+        }
+      ]
+    },
+    {
+      "id": "DIAG-03",
+      "stage": "diagnostic",
+      "stage_label": "摸底诊断",
+      "category": "数字接口",
+      "difficulty": "直觉概念",
+      "title": "I2C 开漏输出与上拉电阻阻值权衡",
+      "estimated_min": 4,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "I2C硬件",
+        "开漏输出",
+        "上拉电阻",
+        "RC上升时间"
+      ],
+      "schematic": "i2c_pullup",
+      "prompt": "你的 Zynq 核心板或电源监控板通过 I2C 总线挂接了多颗传感器与电源管理芯片（PMIC）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "I2C 总线的 SDA 和 SCL 为什么必须外接上拉电阻？",
+          "placeholder": "从引脚输出结构和多主/多从总线防冲突的角度说明..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果上拉电阻选得太大（如 100kΩ）或太小（如 100Ω），各自会引发什么具体的波形或电路故障？",
+          "placeholder": "分别说明太大和太小的后果..."
+        }
+      ],
+      "hint": "往总线上寄生电容充电的路径是谁？下拉到低电平时的电流又流向哪里？",
+      "mentor_rubric": [
+        "I2C IO 是开漏（Open-Drain）结构，内部只有下拉 NMOS 没有上拉 PMOS，无法主动输出高电平，必须靠外部上拉实现高电平，同时支持“线与”仲裁与多设备防电源-地直通短路。",
+        "上拉太大（100kΩ）：Rp 与总线寄生电容 Cbus 构成 RC 常数过大，上升沿严重变缓（三角波），违背 I2C 上升时间规范导致采样出错或通信降速失败，且抗干扰弱。",
+        "上拉太小（100Ω）：拉低时灌电流 Iol = Vcc/Rp 过大（3.3V/100Ω = 33mA，远超 I2C 标准 3mA），导致低电平 Vol 被抬高无法识别为逻辑 0、功耗大，甚至烧毁引脚下拉 MOS。"
+      ],
+      "specs": [
+        {
+          "k": "总线供电与速率",
+          "v": "VCC = 3.3V；Fast Mode 400kHz（周期 2.5us），I2C 规范要求上升时间 tr ≤ 300ns"
+        },
+        {
+          "k": "器件 IO 电气限制",
+          "v": "开漏输出（Open-Drain）；规范要求低电平 VOL ≤ 0.4V 时，引脚最大允许灌电流 Iol_max = 3mA"
+        },
+        {
+          "k": "总线分布参数",
+          "v": "挂接 4 颗芯片 + PCB 走线，总线总对地寄生电容 Cbus ≈ 150pF"
+        },
+        {
+          "k": "对比测试阻值",
+          "v": "极端情况对比：Rp = 100kΩ（极大） vs Rp = 100Ω（极小）"
+        }
+      ],
+      "concept_id": "C0-I2C",
+      "sources": [
+        {
+          "org": "NXP Semiconductors",
+          "doc_id": "UM10204",
+          "title": "I²C-bus Specification and User Manual (Rev. 7)",
+          "note": "I2C 全球官方标准：开漏线与结构、Standard(100kHz, tr≤1000ns) / Fast(400kHz, tr≤300ns)、Iol=3mA 与 VOL≤0.4V。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA689",
+          "title": "I²C Bus Pullup Resistor Calculation",
+          "note": "官方推导 Rp_min = (VCC - VOL_max) / Iol_max 与 Rp_max = tr_max / (0.8473 × Cbus) 完整公式。"
+        }
+      ]
+    },
+    {
+      "id": "W1-01",
+      "stage": "week1",
+      "stage_label": "第 1 周 · 被动器件与基础",
+      "category": "被动器件",
+      "difficulty": "定量计算",
+      "title": "81 路功率板输出端 MLCC 降额与容值核算",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "MLCC直流偏压",
+        "介质温度特性",
+        "电容降额"
+      ],
+      "schematic": "mlcc_decouple",
+      "prompt": "你的 81 路功率板中某路 12V 输出需要至少 20uF 的实际有效滤波电容，环境板温最高可达 75℃。有人在原理图里放了 2 颗 10uF / 16V / 0603 / Y5V 电容，认为 2×10uF = 20uF 刚好达标。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "这个选型犯了哪 3 个致命工程错误？（从耐压降额、温度介质、封装与直流偏压三个维度拆解）",
+          "placeholder": "逐条列出问题..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果要满足 12V、75℃ 下真实有效容值 ≥ 20uF，你会怎么改这个电容方案？",
+          "placeholder": "给出具体的封装、耐压、材质和数量建议..."
+        }
+      ],
+      "hint": "查一查 Y5V 在 75℃ 下的容值衰减范围，以及 16V 0603 承受 12V 直流电压的偏压衰减。",
+      "mentor_rubric": [
+        "错误1：Y5V 是极差的温度特性介质（-30~85℃ 容值偏差 +22%/-82%），75℃ 下直接腰斩甚至暴跌；应改用 X5R（85℃）或 X7R（125℃）。",
+        "错误2：16V 耐压用在 12V 轨上降额不足（一般 MLCC 耐压至少留 2 倍以上，12V 推荐 25V/35V/50V）。",
+        "错误3：0603 小封装在接近额定电压下 DC Bias 极严重，两颗标称 10uF 实际有效容值可能只剩不到 4uF。",
+        "改进：改为 X7R、25V 或 35V/50V、1206/1210 封装 10uF 并联 3~4 颗（或 1 颗铝电解/固态电容做储能 + 2 颗 1206 X7R 10uF 滤高频），以厂商 DC Bias 曲线核算为准。"
+      ],
+      "specs": [
+        {
+          "k": "电源与温升条件",
+          "v": "单路输出 12V DC，密闭机箱内板面环境温度最高 Ta = 75℃"
+        },
+        {
+          "k": "设计需求",
+          "v": "在 12V 直流偏压 + 75℃ 条件下，实际有效滤波容值总和 ≥ 20uF"
+        },
+        {
+          "k": "原错误选型",
+          "v": "2 颗 10uF / 16V / 0603 / Y5V 陶瓷电容并联（Y5V 温漂 -82% ~ +22%）"
+        }
+      ],
+      "concept_id": "C1-CAP",
+      "sources": [
+        {
+          "org": "Murata (村田)",
+          "doc_id": "MLCC DC-Bias & SimSurfing",
+          "title": "GRM188R61A106ME69 (10uF/10V/0603/X5R) 直流偏压与阻抗-频率实测指南",
+          "note": "官网 SimSurfing 工具可直接查询任意封装/耐压/材质 MLCC 的 DC-Bias 衰减曲线与自谐振频率 SRF。"
+        },
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "UG933",
+          "title": "Zynq-7000 SoC PCB Design Guide (Power Distribution & Decoupling)",
+          "note": "官方规定 Zynq-7000 各电源轨大/中/小多档位去耦电容配置与布局要求。"
+        }
+      ]
+    },
+    {
+      "id": "W1-02",
+      "stage": "week1",
+      "stage_label": "第 1 周 · 被动器件与基础",
+      "category": "被动器件",
+      "difficulty": "电路排错",
+      "title": "电感饱和电流 Isat vs 温升电流 Irms 与磁芯饱和灾难",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "电感选型",
+        "饱和电流",
+        "温升电流"
+      ],
+      "schematic": "inductor_sat",
+      "prompt": "功率电感规格书里通常会给出两个电流参数：Isat（饱和电流）和 Irms（温升电流）。某路 3A Buck 电路中，设计师选了一颗标注 Irms = 4A、Isat = 3.2A 的电感，结果满载一上电开关管就炸了。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "Isat 和 Irms 分别是由什么物理机制决定的？为什么 3A 负载下 Isat = 3.2A 依然会出事故？",
+          "placeholder": "考虑开关电源里的峰值电流和瞬态电流..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "电感一旦进入深度磁饱和，电感量 L 和电感电流斜率 di/dt 会发生什么变化？用示波器看电感电流波形会看到什么典型形状？",
+          "placeholder": "结合 V = L·di/dt 描述波形特征..."
+        }
+      ],
+      "hint": "Irms 与绕线直流电阻 DCR 发热有关；Isat 与磁芯磁通密度 B 饱和有关。Buck 输出 3A 是平均电流，不是峰值电流！",
+      "mentor_rubric": [
+        "Irms 由铜损 I²·DCR 引起的温升（通常 ΔT=40℃）决定；Isat 由磁芯磁通饱和导致感值下降（常见定义下降 20%~30%）决定。",
+        "3A 只是平均电流，Buck 电感存在纹波电流（Ipeak = Iout + ΔI/2，常达 3.5~3.8A），且负载跳变或上电冲击时瞬态电流更高，超过 3.2A 就会触发饱和；工程上 Isat 需按最大峰值电流再留 20%~30% 裕量（且关注高温下铁氧体 Isat 下降）。",
+        "饱和后感值 L 骤降，由 di/dt = V/L 可知电流急剧飙升，示波器上原本线性上升的三角波顶部会出现明显的“向上翘起/尖峰拐点（冰球杆形状）”，导致过流烧毁 MOS。"
+      ],
+      "specs": [
+        {
+          "k": "电路工况",
+          "v": "12V→5V Buck 开关电源，满载输出平均电流 Iout = 3.0A，开关频率 500kHz"
+        },
+        {
+          "k": "纹波电流估算",
+          "v": "正常设计电感纹波 ΔIL ≈ 0.3 × Iout = 0.9A（稳态峰值 Ipeak = 3.45A，启动冲击可达 4A+）"
+        },
+        {
+          "k": "原错误电感",
+          "v": "标称温升电流 Irms = 4.0A（ΔT=40℃），饱和电流 Isat = 3.2A（感值下降 30%）"
+        }
+      ],
+      "concept_id": "C1-IND",
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        },
+        {
+          "org": "Würth Elektronik / Coilcraft",
+          "doc_id": "Power Inductor Spec Guide",
+          "title": "功率电感饱和电流 Isat (ΔL/L=-30%) 与温升电流 Irms (ΔT=40K) 定义规范",
+          "note": "明确区分磁芯饱和（瞬态炸管）与铜线温升（稳态发热），以及高温下铁氧体 Isat 降额特性。"
+        }
+      ]
+    },
+    {
+      "id": "W1-03",
+      "stage": "week1",
+      "stage_label": "第 1 周 · 被动器件与基础",
+      "category": "被动器件",
+      "difficulty": "直觉概念",
+      "title": "磁珠、电感与 0Ω 电阻在电源隔离与共地中的取舍",
+      "estimated_min": 4,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "磁珠选型",
+        "电源滤波",
+        "模拟地数字地"
+      ],
+      "schematic": "ferrite_bead_curve",
+      "prompt": "给 Zynq 的模拟锁相环（PLL/XADC）供电滤波，或者在电源板上处理功率地与信号地连接时，经常在 0Ω 电阻、磁珠（Ferrite Bead）和电感之间纠结。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "磁珠（如 600Ω@100MHz）和电感本质区别是什么？为什么高频去噪时常用磁珠而不用普通电感？",
+          "placeholder": "从“能量消耗 vs 能量储存/谐振”角度回答..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "为什么在芯片高速大电流供电路径或跨分割地平面之间，乱串联磁珠反而可能把电源搞崩或引发严重 EMI？",
+          "placeholder": "思考动态负载电流 di/dt、阻抗、以及回流路径..."
+        }
+      ],
+      "hint": "磁珠在高频段主要是电阻分量 R（把高频噪声转化成热能消耗掉）；但如果芯片突发大电流，磁珠会产生什么压降？",
+      "mentor_rubric": [
+        "电感是储能元件（感抗 jωL），容易与旁路电容形成高 Q 值 LC 谐振放大特定频点噪声；磁珠在高频段以电阻分量 R 为主，将高频噪声转化为热量耗散，阻尼好不易谐振。",
+        "乱用磁珠的坑：① 高频大动态负载（如 CPU/FPGA 核电）串联磁珠会增加供电路径电感/直流压降，导致严重电压跌落（Droop）甚至反谐振；② 磁珠也有直流偏置饱和特性，大电流下高频阻抗骤降；③ 地平面间串磁珠会阻断高频回流路径，产生巨大地弹与共模辐射 EMI。"
+      ],
+      "specs": [
+        {
+          "k": "应用电路",
+          "v": "Zynq-7020 模拟供电轨（VCCADC 1.8V，静态电流 ~20mA）与核电（VCCINT 1.0V，动态电流 2A）"
+        },
+        {
+          "k": "待选滤波件",
+          "v": "磁珠（标称 600Ω@100MHz，DCR = 0.3Ω，额定电流 500mA）、普通电感、0Ω 电阻"
+        }
+      ],
+      "concept_id": "C1-FB",
+      "sources": [
+        {
+          "org": "Analog Devices (ADI)",
+          "doc_id": "AN-1368",
+          "title": "Ferrite Bead Demystified",
+          "note": "权威解析磁珠 Z/R/X 频率曲线（高频纯阻耗能）、直流偏置饱和衰减及避免 LC 谐振放大原则。"
+        },
+        {
+          "org": "Murata (村田)",
+          "doc_id": "BLM18PG601SN1 Datasheet",
+          "title": "片式铁氧体磁珠 (600Ω@100MHz, DCR≤0.3Ω) 典型规格书",
+          "note": "展示磁珠在低频呈低阻、100MHz 呈高阻纯电阻特性的实测曲线与直流额定电流限制。"
+        },
+        {
+          "org": "Henry W. Ott",
+          "doc_id": "EMC Engineering Ch.16",
+          "title": "《电磁兼容工程》—— 混合信号 PCB 分区布局与完整统一地平面原则",
+          "note": "工业界经典规范：严禁在高速信号参考地平面之间乱切缝隙或串联磁珠阻断高频回流。"
+        }
+      ]
+    },
+    {
+      "id": "W1-04",
+      "stage": "week1",
+      "stage_label": "第 1 周 · 被动器件与基础",
+      "category": "被动器件",
+      "difficulty": "定量计算",
+      "title": "RC 一阶低通滤波器计算与级联负载效应坑",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "RC滤波",
+        "截止频率",
+        "阻抗匹配/负载效应"
+      ],
+      "schematic": "rc_filter",
+      "prompt": "你需要对一个传感器模拟信号做 RC 低通滤波，滤除 10kHz 以上的开关噪声，选用了 R = 10kΩ，希望 -3dB 截止频率 fc ≈ 1.6kHz。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "请算出所需的电容 C 的值（写出公式与数量级）。如果在 16kHz 处（十倍频），信号幅度大概衰减多少 dB（或衰减到原来的几分之一）？",
+          "placeholder": "利用 fc = 1 / (2πRC) 和一阶滚降斜率计算..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果在这个 RC 滤波器后面，直接接入一个输入阻抗只有 10kΩ 的后级电路（或者再直接级联一模一样的第二级 10kΩ+C），会发生什么问题？怎么解决？",
+          "placeholder": "思考分压衰减、截止频率偏移及缓冲方案..."
+        }
+      ],
+      "hint": "一阶滤波器斜率是 -20dB/dec；后级输入阻抗和 R 相当时，会直接分压并改变等效时间常数。",
+      "mentor_rubric": [
+        "C = 1 / (2π × 10kΩ × 1.6kHz) ≈ 10nF (0.01uF)。一阶滚降斜率 -20dB/dec，在 10×fc（16kHz）处约衰减 20dB，即幅度降为约 1/10。",
+        "直接接 10kΩ 后级产生严重负载效应：直流/低频就被电阻分压衰减一半（-6dB），且等效戴维南电阻变为 10k//10k = 5kΩ，导致截止频率漂移到原来的 2 倍！解决：在两级间加运放电压跟随器隔离，或让后级输入阻抗 ≥ 10×前级输出阻抗。"
+      ],
+      "specs": [
+        {
+          "k": "输入信号",
+          "v": "低频传感器信号（DC ~ 200Hz）叠加 16kHz 开关电源噪声"
+        },
+        {
+          "k": "滤波器参数",
+          "v": "一阶无源 RC 低通滤波器，已选定 R = 10kΩ，目标 -3dB 截止频率 fc ≈ 1.6kHz"
+        },
+        {
+          "k": "后级负载",
+          "v": "直接接入输入阻抗 Rin = 10kΩ 的采样电路（未加运放缓冲）"
+        }
+      ],
+      "concept_id": "C1-RC",
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLOD006",
+          "title": "Op Amps for Everyone (经典运放工程全书)",
+          "note": "涵盖无源 RC 级联负载效应、运放电压跟随器缓冲、GBW/SR 非理想限制及容性负载 Riso 消振。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLOA093",
+          "title": "Filter Design in Thirty Seconds",
+          "note": "一阶/二阶低通滤波器截止频率 fc、-20dB/dec 滚降斜率与工程 dB 快速设计参考。"
+        }
+      ]
+    },
+    {
+      "id": "W1-05",
+      "stage": "week1",
+      "stage_label": "第 1 周 · 被动器件与基础",
+      "category": "被动器件",
+      "difficulty": "电路排错",
+      "title": "贴片电阻选型陷阱：耐压、降额与采样电阻开尔文接法",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "电阻耐压",
+        "功率降额",
+        "开尔文连接"
+      ],
+      "schematic": "hv_resistor_series",
+      "prompt": "你在 81 路功率板里有两个电阻应用场景：场景 A 是在 200V 高压母线处用一颗 0402 封装的 1MΩ 电阻做分压检测；场景 B 是用一颗 10mΩ 电阻采样 5A 大电流。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "场景 A 中，算一下电阻功耗 P = V²/R 只有 0.04W（远小于 0402 的 1/16W = 0.0625W），但这颗 0402 电阻依然可能击穿损坏，为什么？怎么改？",
+          "placeholder": "除了额定功率，贴片电阻规格书里还有什么硬上限？"
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "场景 B 中，10mΩ 采样电阻流过 5A 电流（压降 50mV），画 PCB 时如果随便从功率大铜皮引两根采样线去运放，采样误差会巨大，为什么？应该怎么走线？",
+          "placeholder": "考虑铜皮电阻、焊盘锡阻与四线制开尔文接法..."
+        }
+      ],
+      "hint": "查一查 0402 / 0603 / 0805 贴片电阻的最高工作电压（Maximum Working Voltage）；PCB 走线也有毫欧级电阻。",
+      "mentor_rubric": [
+        "场景 A：0402 贴片电阻的最大工作电压通常仅 50V（0603 约 75V，0805 约 150V，1206 约 200V），200V 直接超过元件耐压与爬电距离导致击穿或漏电！应换大封装（1206/高压电阻）或多颗电阻串联分压。",
+        "场景 B：几毫米 PCB 铜皮和焊盘锡阻就可能有 2~5mΩ，在 5A 下产生 10~25mV 额外压降（直接引入 20%~50% 误差！）。必须使用开尔文连接（Kelvin Sensing / 四线接法）：采样差分线从电阻焊盘内侧正中心独立引出，紧耦合差分走到放大器，不与大电流功率铜皮共用路径。"
+      ],
+      "specs": [
+        {
+          "k": "场景 A 参数",
+          "v": "高压直流母线 200V，分压电阻 1MΩ（0402 封装，额定功率 1/16W = 62.5mW，最大工作电压 50V）"
+        },
+        {
+          "k": "场景 B 参数",
+          "v": "功率回路电流 I = 5A，采样电阻 Rs = 10mΩ（1% 精度，2512 封装，满载压降 50mV）"
+        },
+        {
+          "k": "PCB 铜箔参考",
+          "v": "1oz 铜皮方阻约 0.5mΩ/□，焊盘与几毫米走线易引入 2~5mΩ 寄生电阻"
+        }
+      ],
+      "concept_id": "C1-RES",
+      "sources": [
+        {
+          "org": "Yageo (国巨)",
+          "doc_id": "RC Series Datasheet",
+          "title": "通用厚膜贴片电阻规格书 (RC0402 / RC0603 / RC0805 / RC1206)",
+          "note": "实锤官方最大工作电压红线：0402=50V、0603=75V、0805=150V、1206=200V。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SBOA170",
+          "title": "Integrating the Current Sensing Resistor (四线开尔文连接布局指南)",
+          "note": "官方给出 2512 毫欧采样电阻 PCB 铜皮焊盘俯视图，明确规定差分取样线从焊盘内侧正中引出。"
+        }
+      ]
+    },
+    {
+      "id": "W2-01",
+      "stage": "week2",
+      "stage_label": "第 2 周 · 二极管/BJT/MOSFET",
+      "category": "功率开关",
+      "difficulty": "直觉概念",
+      "title": "肖特基二极管热失控 & TVS 管核心选型三参数",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "肖特基二极管",
+        "TVS防护",
+        "漏电流热失控"
+      ],
+      "schematic": "tvs_clamp",
+      "prompt": "在电源输入口常会用到肖特基二极管（防反接/续流）和 TVS 瞬态抑制二极管（防浪涌/ESD）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "肖特基二极管正向压降低、开关快，但在高温、高反向耐压场合极容易发生“热失控烧毁”，物理机理是什么？",
+          "placeholder": "温度升高时，肖特基的反向漏电流会怎样变化？"
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "给一条工作电压为 12V、后级芯片绝对最大耐压为 24V 的电源轨选 TVS，请解释 VRWM（反向关断电压）、VBR（击穿电压）和 VC（最大钳位电压）应该各自满足什么不等式关系？",
+          "placeholder": "写出 12V、VRWM、VBR、VC、24V 之间的大小约束..."
+        }
+      ],
+      "hint": "反向漏电流 Ir 随温度呈指数级增长，形成正反馈；TVS 正常不能导通，浪涌来时钳位电压不能超过后级芯片耐压。",
+      "mentor_rubric": [
+        "肖特基势垒低导致反向漏电流 Ir 远大于普通 PN 结二极管，且温度每升高 ~10℃ 漏电流翻倍；高温下反向功耗 P = Vr·Ir 剧增 → 温度进一步升高 → Ir 暴涨 → 正反馈热失控烧管。",
+        "TVS 选型关系：正常工作最大电压（含波动，如 12V~13.2V） < VRWM < VBR < VC < 后级芯片绝对最大耐压（24V）。同时需核算峰值脉冲功率 Ppp 与脉冲波形（如 8/20us 或 10/1000us）。"
+      ],
+      "specs": [
+        {
+          "k": "电路工况",
+          "v": "12V 直流电源输入口（正常波动范围 10.8V ~ 13.2V），环境温度最高 85℃"
+        },
+        {
+          "k": "保护对象",
+          "v": "后级 DC-DC 芯片 VIN 引脚绝对最大耐压 Abs_Max = 24V"
+        },
+        {
+          "k": "器件特征",
+          "v": "肖特基二极管（低 Vf ≈ 0.35V，高温漏电流 Ir 随温度指数上升）；单向 TVS 管"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Littelfuse / onsemi",
+          "doc_id": "SMBJ TVS & SS34 Datasheet",
+          "title": "TVS 钳位选型手册 (VRWM/VBR/VC) & 肖特基二极管高温漏电流曲线",
+          "note": "实锤 TVS 电压窗口不等式与肖特基二极管高温反向漏电流指数上升导致热失控机理。"
+        }
+      ]
+    },
+    {
+      "id": "W2-02",
+      "stage": "week2",
+      "stage_label": "第 2 周 · 二极管/BJT/MOSFET",
+      "category": "功率开关",
+      "difficulty": "定量计算",
+      "title": "NPN 三极管开关电路基极电阻计算与浅饱和发烫",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "三极管开关",
+        "深度饱和",
+        "基极电阻计算"
+      ],
+      "schematic": "bjt_switch",
+      "prompt": "用 3.3V MCU IO 经电阻 Rb 驱动一颗 NPN 三极管（手册标称最小放大倍数 hFE_min = 100，Vbe ≈ 0.7V，饱和压降 Vce_sat ≈ 0.2V）来驱动一个 12V / 100mA 的继电器线圈（低边驱动）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "为了保证三极管可靠进入“深度饱和”（取过驱动系数 K = 3~5），请手算 Rb 应该选大概多大阻值？如果工程师偷懒随手放了一颗 10kΩ 的 Rb，三极管会出什么现象？",
+          "placeholder": "先算临界 Ib，再乘过驱动系数求 Rb；再反算 Rb=10kΩ 时的 Ib 与工作区..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "继电器线圈两端必须并联什么器件？方向怎么接？不接会发生什么？",
+          "placeholder": "感性负载关断瞬间会发生什么..."
+        }
+      ],
+      "hint": "临界 Ib = Ic / hFE_min，工程设计要留 2~5 倍裕量（或按手册饱和测试条件 Ic/Ib = 10~20）；感性负载遵循 V = L·di/dt。",
+      "mentor_rubric": [
+        "Ic = 100mA，临界 Ib = 100mA / 100 = 1mA；取过驱动 3~5 倍（甚至按手册饱和态常用 5mA），Ib ≈ 3~5mA，则 Rb = (3.3V - 0.7V) / 5mA ≈ 520Ω（可选 470Ω~820Ω，注意核对 MCU IO 拉电流能力）。若选 10kΩ，Ib = 2.6V/10k = 0.26mA，Ic 最多 ~26mA，三极管工作在放大区，Vce 压降大，继电器吸合不良且三极管发烫。",
+        "线圈两端必须反向并联续流二极管（阴极接 12V，阳极接三极管 C 极），为关断瞬间电感储存能量提供泄放回路，防止产生高压反电动势击穿三极管 C-E 结。"
+      ],
+      "specs": [
+        {
+          "k": "驱动与电源",
+          "v": "MCU GPIO 输出高 3.3V（最大拉电流 15mA）；继电器供电 12V"
+        },
+        {
+          "k": "继电器负载",
+          "v": "感性线圈负载，额定 12V / 100mA（等效直流内阻 120Ω，含较大电感量）"
+        },
+        {
+          "k": "NPN 三极管参数",
+          "v": "最小直流放大倍数 hFE_min = 100，Vbe_sat ≈ 0.7V，Vce_sat ≈ 0.2V，过驱动系数取 K = 3~5"
+        }
+      ],
+      "sources": [
+        {
+          "org": "onsemi",
+          "doc_id": "MMBT3904 Datasheet",
+          "title": "通用 NPN 三极管饱和测试条件 (Ic/Ib=10) & 感性继电器续流保护",
+          "note": "手册明确饱和压降 Vce(sat) 需深度过驱动而非仅按临界 hFE 计算，感性线圈关断必并续流二极管。"
+        }
+      ]
+    },
+    {
+      "id": "W2-03",
+      "stage": "week2",
+      "stage_label": "第 2 周 · 二极管/BJT/MOSFET",
+      "category": "功率开关",
+      "difficulty": "直觉概念",
+      "title": "MOSFET 米勒平台（Miller Plateau）与栅极驱动电阻 Rg",
+      "estimated_min": 6,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "米勒平台",
+        "栅极驱动",
+        "开关振铃"
+      ],
+      "schematic": "miller_waveform",
+      "prompt": "大厂电源/硬件面试必考题：用示波器观察功率 MOSFET 开启瞬间的 Vgs 波形，发现电压上升到一半时会平直停顿一小段时间（即“米勒平台”），然后再继续上升到驱动电压。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "米勒平台期间，栅极驱动电流都流到哪里去了？此时 Vds 和 Id 分别处于什么变化阶段？为什么说米勒平台时间越长，MOS 管越容易烧？",
+          "placeholder": "从 Cgs、Cgd 充电顺序与 Vds·Id 交叠区解释..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "栅极串联电阻 Rg 选太大和选太小分别有什么弊端？实际工程中常在 Rg 两端并联一个“反向二极管 + 小电阻”，这是为了实现什么效果？",
+          "placeholder": "权衡开关损耗 vs EMI/振铃，以及慢开快关策略..."
+        }
+      ],
+      "hint": "MOS 管存在寄生电容 Cgs、Cgd（米勒电容）。当 Vds 快速下降时，电流通过 Cgd 抽取栅极电荷。",
+      "mentor_rubric": [
+        "进入米勒平台时 Vgs 刚够维持负载电流，此时 Vds 开始从高压迅速下降，驱动电流几乎全部用来给米勒电容 Cgd 充电（中和 dVds/dt 产生的位移电流），所以 Vgs 基本保持平台不变。此阶段 Vds 与 Id 同时很大，正是开关损耗最集中的区域，平台越长开关损耗越大、越易过热。",
+        "Rg 太大：充放电慢、米勒平台拉长、开关损耗剧增；Rg 太小：dV/dt 和 dI/dt 过大，激起栅极走线寄生电感与 Ciss 的 LC 振铃（可能击穿栅氧或误导通）、EMI 恶化。反并二极管（阴极朝驱动端）可实现“慢开快关”：开通经大 Rg 抑制振铃与 EMI，关断经二极管旁路快速抽走栅极电荷，降低关断损耗并防止米勒效应误导通。"
+      ],
+      "specs": [
+        {
+          "k": "测试条件",
+          "v": "48V / 10A 硬开关功率 NMOS，驱动电压 Vdrv = 12V，栅极寄生电容 Cgs、Cgd（米勒电容）"
+        },
+        {
+          "k": "驱动回路",
+          "v": "驱动芯片 → 栅极电阻 Rg → MOSFET G 极（走线含 ~10nH 寄生电感）"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLUA618A",
+          "title": "Fundamentals of MOSFET and IGBT Gate Driver Circuits",
+          "note": "功率开关圣经：深度拆解米勒平台物理过程、栅极驱动电阻 Rg 权衡、慢开快关二极管及导通/开关损耗。"
+        }
+      ]
+    },
+    {
+      "id": "W2-04",
+      "stage": "week2",
+      "stage_label": "第 2 周 · 二极管/BJT/MOSFET",
+      "category": "功率开关",
+      "difficulty": "定量计算",
+      "title": "81 路功率板选管权衡：导通损耗 vs 开关损耗",
+      "estimated_min": 6,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "导通损耗",
+        "开关损耗",
+        "FOM品质因数"
+      ],
+      "schematic": "buck_topology",
+      "prompt": "你在为一款 500kHz、24V 转 5V / 5A 的同步 Buck 挑选上管（High-Side）和下管（Low-Side）NMOS。手头有两颗料：MOS-A（Rds_on = 5mΩ，Qg = 45nC），MOS-B（Rds_on = 15mΩ，Qg = 10nC）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "在 24V→5V（占空比 D ≈ 21%）条件下，上管和下管分别以哪种损耗为主（导通损耗 vs 开关损耗）？",
+          "placeholder": "分别分析上管导通时间短但硬开关、下管导通时间长且接近零电压开关..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "你会把 MOS-A 和 MOS-B 分别放在上管还是下管？为什么？（可顺便写出估算导通损耗的公式）",
+          "placeholder": "给出你的搭配理由..."
+        }
+      ],
+      "hint": "上管导通占比只有 D ≈ 21%，下管续流占比高达 1-D ≈ 79%；下管通常有体二极管先导通，接近 ZVS（零电压开关）。",
+      "mentor_rubric": [
+        "上管导通时间短（Pcond_HS = I²·Rds_on·D，占比仅 ~21%），但每次开关都要在 24V 高压下硬开关，因此开关损耗（与 Qg、Qgd、fsw 正相关）占主导；下管导通时间长（Pcond_LS = I²·Rds_on·(1-D)，占比 ~79%），且死区期间体二极管先续流使其接近零电压开关，因此导通损耗占主导。",
+        "因此：上管选低 Qg 的 MOS-B，下管选低 Rds(on) 的 MOS-A！这也是硬件选管经典品质因数 FOM = Rds(on) × Qg 的应用场景。"
+      ],
+      "specs": [
+        {
+          "k": "Buck 规格",
+          "v": "同步降压 Vin = 24V → Vout = 5V，负载电流 Iout = 5A，开关频率 fsw = 500kHz（占空比 D ≈ 21%）"
+        },
+        {
+          "k": "候选 MOS-A",
+          "v": "Rds(on) = 5mΩ（极低导通电阻），总栅极电荷 Qg = 45nC（较大）"
+        },
+        {
+          "k": "候选 MOS-B",
+          "v": "Rds(on) = 15mΩ（中等导通电阻），总栅极电荷 Qg = 10nC（极低）"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLUA618A",
+          "title": "Fundamentals of MOSFET and IGBT Gate Driver Circuits",
+          "note": "功率开关圣经：深度拆解米勒平台物理过程、栅极驱动电阻 Rg 权衡、慢开快关二极管及导通/开关损耗。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        }
+      ]
+    },
+    {
+      "id": "W2-05",
+      "stage": "week2",
+      "stage_label": "第 2 周 · 二极管/BJT/MOSFET",
+      "category": "功率开关",
+      "difficulty": "电路排错",
+      "title": "PMOS 防反接与缓启动（Soft-Start）电路识图",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "PMOS防反接",
+        "缓启动电路",
+        "浪涌电流"
+      ],
+      "schematic": "pmos_softstart",
+      "prompt": "在 12V 电源入口常看到一个 PMOS 防反接电路：D 极接输入 12V，S 极接后级系统，G 极经电阻接地（并跨接一颗稳压管在 G-S 之间）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "为什么防反接时 PMOS 要反着接（D 接输入、S 接输出），而不是按常规 S 接输入、D 接输出？正常上电瞬间它是怎么一步步导通的？",
+          "placeholder": "画出体二极管方向，分析正接和反接时的状态..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果后级挂了很大的滤波电容（如 1000uF），上电瞬间会产生巨大浪涌电流拉塌前级电源。如何在 PMOS 栅极增加阻容网络改造成“缓启动电路”？并说明稳压管的作用。",
+          "placeholder": "描述 Cgs 电容如何放缓 Vgs 建立速度..."
+        }
+      ],
+      "hint": "重点看 PMOS 内部体二极管（从 D 指向 S）；栅极和源极之间并联电容 + 电阻可以拉长米勒/开启过渡时间。",
+      "mentor_rubric": [
+        "若常规接法（S接输入、D接输出），电源反接时体二极管正偏直接导通，防反接失效！反接法（D接输入、S接输出）下：电源正接时，先由体二极管正向导通使 Vs ≈ 11.3V，此时 Vg = 0V → Vgs = -11.3V 满足导通条件，PMOS 沟道完全导通短路掉体二极管（极低损耗）；电源反接时，体二极管截止且 Vgs ≥ 0，彻底阻断。",
+        "G-S 间稳压管（如 10V/12V）用于钳位 |Vgs|，防止输入高于 20V 时击穿栅氧。缓启动可在 G-S 间加电容 Cgs 并配合 G 极下拉电阻形成 RC 延时（更严谨的是 G-D 间加米勒电容利用斜率反馈恒流充电），使 PMOS 缓慢走过线性区限制浪涌电流（注意核算 SOA 安全工作区）。"
+      ],
+      "specs": [
+        {
+          "k": "输入电源与负载",
+          "v": "输入 12V（可能接反为 -12V，最高浪涌 24V）；后级系统挂有 1000uF 大储能电容"
+        },
+        {
+          "k": "PMOS 参数",
+          "v": "Vds_max = -30V，Vgs_max = ±20V，Vgs(th) = -2V，内部体二极管方向为 D → S"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Alpha & Omega",
+          "doc_id": "AO3400A / AO3401A Datasheet",
+          "title": "常用 30V 逻辑电平 NMOS / PMOS 真实数据手册",
+          "note": "展示 Vgs(th)@250uA 与 Rds(on)@2.5V/4.5V/10V 的区别，以及 ±12V/±20V 最大 Vgs 栅氧耐压红线。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLUA618A",
+          "title": "Fundamentals of MOSFET and IGBT Gate Driver Circuits",
+          "note": "功率开关圣经：深度拆解米勒平台物理过程、栅极驱动电阻 Rg 权衡、慢开快关二极管及导通/开关损耗。"
+        }
+      ]
+    },
+    {
+      "id": "W3-01",
+      "stage": "week3",
+      "stage_label": "第 3 周 · 运放与比较器",
+      "category": "运放与比较器",
+      "difficulty": "定量计算",
+      "title": "运放差分放大与高端电流采样精度陷阱",
+      "estimated_min": 6,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "运放差分放大",
+        "CMRR",
+        "高端电流采样"
+      ],
+      "schematic": "opamp_diff",
+      "prompt": "在 81 路功率板的 24V 输出端，你用一颗 10mΩ 采样电阻做高端电流采样（满载 5A → 差分信号 50mV，共模电压 24V），后面用一颗普通 5V 供电的运放 + 4 颗 1% 精度的贴片电阻搭了一个经典的四电阻差分放大电路（放大倍数 20 倍）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "这套方案存在哪两个致命问题？（提示：一看供电电压与共模输入范围，二看 1% 电阻失配对共模抑制比 CMRR 的破坏！）",
+          "placeholder": "算一下 24V 共模叠加 1% 电阻误差会带来多大虚假输出电压..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "工程上做 24V 高端电流检测，更靠谱的方案是什么？",
+          "placeholder": "比如专用芯片或改进拓扑..."
+        }
+      ],
+      "hint": "5V 供电的普通运放输入引脚允许承受 24V 吗？哪怕分压了，1% 电阻的误差乘上 24V 共模电压是多少毫伏？",
+      "mentor_rubric": [
+        "问题1：普通 5V 运放输入共模范围不能超过电源轨，24V 经分压后若设计不当仍易超范围；更重要的是，四电阻差分放大器的实际 CMRR 受电阻匹配度限制，1% 电阻（最坏差 2%~4%）会导致 CMRR 暴跌到仅 ~30~40dB！24V 共模电压泄漏出来的误差高达几百毫伏，彻底淹没 50mV 的有效采样信号！",
+        "改进方案：使用专用高端电流检测放大器（如 INA240/INA180/INA219 等，内部激光微调电阻 CMRR > 100dB，且输入共模耐压独立于供电电压，支持 26V~80V），或至少采用 0.1% 低温漂匹配电阻网络/仪表放大器。"
+      ],
+      "specs": [
+        {
+          "k": "采样工况",
+          "v": "24V 高端直流电源母线，满载电流 5A，采样电阻 Rs = 10mΩ（有效差分压降仅 50mV）"
+        },
+        {
+          "k": "原方案器件",
+          "v": "普通单电源 5V 供电运放（输入共模范围 0 ~ 3.5V）+ 4 颗 1% 精度贴片电阻，目标增益 20 倍"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "INA240 Datasheet",
+          "title": "宽共模电压 (-4V ~ 80V) 高精度电流检测放大器手册",
+          "note": "对比离散 1% 四电阻差分放大器 CMRR 暴跌问题与专用激光微调高端电流检测方案。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLOD006",
+          "title": "Op Amps for Everyone (经典运放工程全书)",
+          "note": "涵盖无源 RC 级联负载效应、运放电压跟随器缓冲、GBW/SR 非理想限制及容性负载 Riso 消振。"
+        }
+      ]
+    },
+    {
+      "id": "W3-02",
+      "stage": "week3",
+      "stage_label": "第 3 周 · 运放与比较器",
+      "category": "运放与比较器",
+      "difficulty": "定量计算",
+      "title": "运放非理想大考：增益带宽积（GBW）与压摆率（SR）",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "GBW增益带宽积",
+        "压摆率SR",
+        "大信号失真"
+      ],
+      "schematic": "opamp_diff",
+      "prompt": "你选了一颗廉价运放（标称 GBW = 1MHz，压摆率 SR = 0.5 V/us），搭了一个同相放大电路，闭环增益 G = 10 倍，用来放大一个 50kHz、输入峰值为 0.2V 的正弦波（期望输出峰值 Vp = 2V）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "从增益带宽积（GBW）来看，这颗运放在闭环增益为 10 倍时的 -3dB 带宽是多少？放 50kHz 信号够不够？",
+          "placeholder": "用 f(-3dB) = GBW / G 计算..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "再核算一下压摆率（SR）：输出 50kHz、峰值 2V 的正弦波，所需的最大变化斜率 dV/dt 是多少？实际输出波形会变成什么样？",
+          "placeholder": "对 Vp·sin(2πft) 求导得最大斜率 2πfVp..."
+        }
+      ],
+      "hint": "大信号正弦波的最大斜率在过零点：dV/dt_max = 2π·f·Vp。记得把单位统一成 V/us！",
+      "mentor_rubric": [
+        "(1) 闭环小信号带宽 f(-3dB) = GBW / G = 1MHz / 10 = 100kHz。虽然 100kHz > 50kHz 看似够用，但实际上在 50kHz 处环路增益只剩 2 倍，精度和相移已明显恶化（工程常留 5~10 倍带宽裕量）。",
+        "(2) 所需压摆率 SR_req = 2π × 50kHz × 2V ≈ 0.628 V/us > 运放标称的 0.5 V/us！压摆率不够会导致大信号非线性失真，正弦波被削成“三角波”且幅度缩水。"
+      ],
+      "specs": [
+        {
+          "k": "运放手册参数",
+          "v": "单位增益带宽积 GBW = 1MHz，压摆率 SR = 0.5 V/us，供电 ±12V（不超轨）"
+        },
+        {
+          "k": "电路配置与输入",
+          "v": "同相放大闭环增益 G = 10 倍；输入正弦波频率 f = 50kHz，峰值 Vin_p = 0.2V（期望输出峰值 Vp = 2.0V）"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLOD006",
+          "title": "Op Amps for Everyone (经典运放工程全书)",
+          "note": "涵盖无源 RC 级联负载效应、运放电压跟随器缓冲、GBW/SR 非理想限制及容性负载 Riso 消振。"
+        }
+      ]
+    },
+    {
+      "id": "W3-03",
+      "stage": "week3",
+      "stage_label": "第 3 周 · 运放与比较器",
+      "category": "运放与比较器",
+      "difficulty": "直觉概念",
+      "title": "为什么不能随便拿普通运放当比较器用？",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "运放vs比较器",
+        "过驱恢复时间",
+        "输入钳位二极管"
+      ],
+      "schematic": "hysteresis_comp",
+      "prompt": "在功率板过流保护电路里，有同学为了省一种 BOM 料号，直接把双运放里空闲的一路拿来做开环电压比较器，结果过流响应慢得离谱，甚至连前级信号都被拉歪了。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "请至少说出 3 个运放与专用比较器在内部结构上的核心差异（提示：饱和恢复/补偿电容、输入级保护二极管、输出级电平兼容）。",
+          "placeholder": "从速度、输入大压差、输出接口三个角度拆解..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果比较器反过来接负反馈当运放用，会发生什么？为什么？",
+          "placeholder": "从内部相位补偿的角度回答..."
+        }
+      ],
+      "hint": "运放内部有米勒主极点补偿电容（防闭环自激），且精密运放同相/反相输入端间常有背靠背钳位二极管。",
+      "mentor_rubric": [
+        "差异1：速度与饱和恢复——运放内部有主极点补偿电容，开环饱和后内部电容充饱，退出饱和的过驱恢复时间极长（几 us 到几十 us），翻转慢；比较器无补偿电容，ns 级高速翻转。",
+        "差异2：输入级——许多精密运放在两输入端间有背靠背钳位二极管（假设闭环虚短压差≈0），当比较器施加几伏大压差时二极管直接导通产生大电流拉歪前级信号甚至烧毁。",
+        "差异3：输出级——运放多为推挽输出，很难直接跨电压域对接 3.3V MCU；比较器多为开漏输出，方便外接上拉做电平转换和线与逻辑。",
+        "比较器不能当运放用：因为没有内部相位补偿，接成闭环负反馈后相位裕度不足，极易产生剧烈自激振荡。"
+      ],
+      "specs": [
+        {
+          "k": "应用场景",
+          "v": "功率板过流保护（要求响应时间 < 1us），原方案借用通用双运放（如 LM358/OPA2188）空余通道开环比较"
+        },
+        {
+          "k": "供电与后级",
+          "v": "运放供电 12V，保护信号需送入 3.3V MCU 外部中断引脚"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Analog Devices (ADI)",
+          "doc_id": "MT-084",
+          "title": "Using Op Amps As Comparators",
+          "note": "官方详解运放开环饱和过驱恢复极慢、输入背靠背钳位二极管导通及推挽输出电平不兼容三大坑点。"
+        }
+      ]
+    },
+    {
+      "id": "W3-04",
+      "stage": "week3",
+      "stage_label": "第 3 周 · 运放与比较器",
+      "category": "运放与比较器",
+      "difficulty": "定量计算",
+      "title": "滞回比较器（施密特触发器）防抖与阈值设计",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "滞回比较器",
+        "正反馈",
+        "过流保护"
+      ],
+      "schematic": "hysteresis_comp",
+      "prompt": "你的电源板过温/过流保护比较器，如果直接用单阈值比较，当信号在阈值附近叠加开关纹波噪声时，输出会在高低电平间疯狂抖动（Chattering），导致功率管反复开关烧毁。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "滞回比较器通过引入正反馈还是负反馈来消除抖动？请简述为什么它能产生“上阈值 VTH”和“下阈值 VTL”两个不同的翻转点。",
+          "placeholder": "解释输出高低电平如何拉高/拉低参考点..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如图所示反相滞回比较器：输出高电平 VOH = 5V、低电平 VOL = 0V，参考电压 Vref = 2.5V 经 R1 = 10kΩ 接同相端，输出经正反馈电阻 R2 = 90kΩ 接同相端。请手算 VTH 和 VTL 分别是多少伏？迟滞窗口 ΔV 是多少？",
+          "placeholder": "分别代入 Vout = 5V 和 Vout = 0V，用电阻分压算同相端电压..."
+        }
+      ],
+      "hint": "当输出为 5V 时，同相端由 2.5V 和 5V 经 10kΩ/90kΩ 分压决定；当输出为 0V 时，由 2.5V 和 0V 分压决定。",
+      "mentor_rubric": [
+        "引入正反馈！当输出高电平时正反馈抬高比较参考点（形成较高的 VTH），信号必须超过 VTH 才翻低；一旦翻低，正反馈拉低比较参考点（形成较低的 VTL），噪声只要小于滞回窗口 ΔV = VTH - VTL 就不会引起误翻转。",
+        "计算：Vout=5V 时，VTH = 2.5V + (5V - 2.5V) × 10k/(10k+90k) = 2.75V；Vout=0V 时，VTL = 2.5V × 90k/(10k+90k) = 2.25V；迟滞窗口 ΔV = 0.5V。"
+      ],
+      "specs": [
+        {
+          "k": "比较器供电与输出",
+          "v": "单电源 5V 供电，轨到轨输出（VOH = 5.0V，VOL = 0V）"
+        },
+        {
+          "k": "电路网络参数",
+          "v": "反相端接输入信号 Vin；参考源 Vref = 2.5V 经 R1 = 10kΩ 接同相端，输出经正反馈电阻 R2 = 90kΩ 接同相端"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "Analog Engineer's Circuit Cookbook",
+          "title": "Inverting Comparator with Hysteresis Circuit (滞回比较器设计)",
+          "note": "正反馈电阻网络形成 VTH / VTL 迟滞窗口、抑制阈值附近噪声抖动的标准公式与设计步骤。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLOD006",
+          "title": "Op Amps for Everyone (经典运放工程全书)",
+          "note": "涵盖无源 RC 级联负载效应、运放电压跟随器缓冲、GBW/SR 非理想限制及容性负载 Riso 消振。"
+        }
+      ]
+    },
+    {
+      "id": "W3-05",
+      "stage": "week3",
+      "stage_label": "第 3 周 · 运放与比较器",
+      "category": "运放与比较器",
+      "difficulty": "电路排错",
+      "title": "运放直接驱动大容性负载引发自激振荡",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "容性负载振荡",
+        "相位裕度",
+        "隔离电阻"
+      ],
+      "schematic": "opamp_capload",
+      "prompt": "某同学用运放搭了一个基准电压跟随器（单位增益缓冲），为了“让基准电压更稳”，直接在运放输出引脚对地焊了一颗 10uF 的陶瓷电容。上电后用示波器一看，输出电压上叠加了剧烈的正弦波自激振荡！",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "为什么加了大电容反而引发振荡？（从运放开环输出阻抗 Ro 与负载电容 CL 形成额外极点、侵蚀相位裕度的角度解释）",
+          "placeholder": "写出极点引入的额外滞后相移如何让负反馈变成正反馈..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果不允许拆掉负载电容（比如驱动长电缆或大储能电容），工程上最经典的两个消振改法是什么？",
+          "placeholder": "想想串联隔离电阻 Riso 以及带双反馈的环内补偿..."
+        }
+      ],
+      "hint": "运放并非理想零输出阻抗，其开环输出电阻 Ro 与 CL 组成低通环节产生新的极点，带来最多 90° 额外相移。",
+      "mentor_rubric": [
+        "运放开环输出电阻 Ro 与负载电容 CL 在环路内形成新极点 fp = 1/(2π·Ro·CL)，引入最多 90° 额外相位滞后，叠加运放原本的主极点 90° 后总相移逼近 180°，相位裕度（PM）耗尽，负反馈在高频处变成正反馈从而自激振荡（尤其单位增益跟随器最脆弱）。",
+        "经典解法：① 环外串联隔离电阻 Riso（通常几Ω~几十Ω）在运放输出和 CL 之间，把极点隔离出环路并引入零点恢复相位裕度（缺点是有直流压降）；② 双反馈环内补偿（Riso 隔离 CL，低频直流反馈从 CL 后引回保证零直流误差，高频经小电容 Cf 直接从运放输出端反馈绕开 CL）。"
+      ],
+      "specs": [
+        {
+          "k": "电路结构",
+          "v": "单位增益电压跟随器（G = 1），运放开环输出阻抗 Ro ≈ 50Ω，GBW = 5MHz"
+        },
+        {
+          "k": "负载情况",
+          "v": "运放输出引脚直接对地并联一颗 10uF 陶瓷滤波电容（CL = 10uF）"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLOD006",
+          "title": "Op Amps for Everyone (经典运放工程全书)",
+          "note": "涵盖无源 RC 级联负载效应、运放电压跟随器缓冲、GBW/SR 非理想限制及容性负载 Riso 消振。"
+        }
+      ]
+    },
+    {
+      "id": "W4-01",
+      "stage": "week4",
+      "stage_label": "第 4 周 · 开关电源与 LDO",
+      "category": "开关电源/LDO",
+      "difficulty": "定量计算",
+      "title": "LDO 热耗结温核算、PSRR 与输出电容稳定性",
+      "estimated_min": 5,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "LDO热计算",
+        "PSRR",
+        "LDO稳定性"
+      ],
+      "schematic": "ldo_thermal",
+      "prompt": "你想用一颗 SOT-223 封装的 AMS1117-3.3（热阻 RθJA = 90℃/W，最大允许结温 Tj_max = 125℃）直接把 12V 降到 3.3V 给 Zynq 外围电路供电，负载电流 200mA，最高环境温度 Ta = 50℃。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "请定量算出这颗 LDO 的功耗 P、温升 ΔT 和实际结温 Tj，判断这个方案能不能用？如果不行，怎么改？",
+          "placeholder": "使用 P = (Vin - Vout)·Iout 和 Tj = Ta + P·RθJA 计算..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "为什么很多老式 LDO（如 1117）手册要求输出电容必须用钽电容或具有一定 ESR 的电容，全换成超低 ESR 的陶瓷电容反而会振荡？另外，LDO 的 PSRR 随频率升高通常会变好还是变差？",
+          "placeholder": "想想 ESR 提供的零点补偿，以及 LDO 内部误差放大器的带宽限制..."
+        }
+      ],
+      "hint": "LDO 效率约等于 Vout/Vin，压差越大发热越惨；ESR 在环路传递函数中引入一个零点来抵消极点。",
+      "mentor_rubric": [
+        "(1) P = (12V - 3.3V) × 0.2A = 1.74W；ΔT = 1.74W × 90℃/W = 156.6℃；Tj = 50 + 156.6 = 206.6℃ >> 125℃！绝对不能用，上电很快过热保护或烧毁。改法：先用高效率 Buck 降到 5V/3.8V 再接 LDO（或直接用 Buck 降到 3.3V），也可换更低热阻大散热焊盘封装。",
+        "(2) 老式 1117 依赖输出电容 ESR 产生的零点（fz = 1/(2π·ESR·Cout)）来补偿相位裕度，换成超低 ESR 的 MLCC 后零点移到极高频，环路相位裕度不足导致自激；现代新型 LDO 多支持 MLCC 稳定。PSRR 随频率升高会明显变差（高频下内部误差放大器增益滚降，几百 kHz~MHz 开关纹波主要靠外部滤波电容与磁珠衰减）。"
+      ],
+      "specs": [
+        {
+          "k": "LDO 型号与热阻",
+          "v": "AMS1117-3.3（SOT-223 封装），结到环境热阻 RθJA = 90℃/W，最高允许结温 Tj_max = 125℃"
+        },
+        {
+          "k": "工作条件",
+          "v": "输入 Vin = 12V，输出 Vout = 3.3V，持续负载电流 Iout = 200mA，最高环境温度 Ta = 50℃"
+        }
+      ],
+      "sources": [
+        {
+          "org": "AMS / TI",
+          "doc_id": "AMS1117 Datasheet & TI SLVA079",
+          "title": "AMS1117-3.3 规格书 (SOT-223 RθJA≈90℃/W) & LDO 术语与 ESR 稳定性指南",
+          "note": "LDO 高压差结温核算、输出电容 ESR 零点补偿原理与 PSRR 随频率滚降规律。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA462",
+          "title": "Semiconductor and IC Package Thermal Metrics",
+          "note": "官方定义结到环境热阻 RθJA 及稳态结温核算公式 Tj = Ta + P × RθJA。"
+        }
+      ]
+    },
+    {
+      "id": "W4-02",
+      "stage": "week4",
+      "stage_label": "第 4 周 · 开关电源与 LDO",
+      "category": "开关电源/LDO",
+      "difficulty": "定量计算",
+      "title": "Buck 伏秒平衡：电感感值、纹波电流与 CCM/DCM 临界点手算",
+      "estimated_min": 6,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "Buck计算",
+        "伏秒平衡",
+        "CCM与DCM"
+      ],
+      "schematic": "buck_topology",
+      "prompt": "经典面试手算题：设计一路异步/同步 Buck 电源，Vin = 12V，Vout = 3.3V，满载 Iout = 3A，开关频率 fsw = 500kHz。工程上通常取电感纹波电流系数 r = ΔIL / Iout ≈ 0.3（即 ΔIL = 0.9A）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "请根据电感伏秒平衡公式，手算占空比 D、所需电感感值 L（单位 uH）以及满载时的电感峰值电流 Ipeak。",
+          "placeholder": "写出 D = Vout/Vin，L = Vout·(1-D)/(fsw·ΔIL) 及计算结果..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果是异步 Buck（下管是二极管），当负载电流慢慢减小时，降到多少 A 以下电路会进入断续导通模式（DCM）？进入 DCM 后如果占空比 D 不变，输出电压会怎样？",
+          "placeholder": "临界点即电感电流谷值刚好触零：Iout_crit = ΔIL / 2..."
+        }
+      ],
+      "hint": "关断期间电感两端电压为 Vout，持续时间为 (1-D)·T；电感电流平均值等于 Iout，谷值 = Iout - ΔIL/2。",
+      "mentor_rubric": [
+        "(1) D = 3.3 / 12 = 0.275；L = 3.3 × (1 - 0.275) / (500kHz × 0.9A) ≈ 5.32 uH（工程选标称 4.7uH 或 5.6uH/6.8uH）；Ipeak = 3A + 0.9A/2 = 3.45A（电感 Isat 建议 ≥ 4.5A）。",
+        "(2) 当 Iout < ΔIL / 2 = 0.45A 时，谷值电流归零且二极管阻止反向电流，进入 DCM 模式。DCM 下若 D 不变，输出电压会抬升（电压增益变大，依赖负载），所以反馈环路会自动减小占空比 D 来稳压（而强制 PWM 同步 Buck 允许电感电流反向，仍保持 CCM）。"
+      ],
+      "specs": [
+        {
+          "k": "Buck 设计指标",
+          "v": "Vin = 12V，Vout = 3.3V，满载 Iout = 3.0A，开关频率 fsw = 500kHz"
+        },
+        {
+          "k": "纹波设计目标",
+          "v": "取电感电流纹波系数 r = ΔIL / Iout = 0.3（即 ΔIL = 0.9A）"
+        },
+        {
+          "k": "拓扑说明",
+          "v": "第 (2) 问按异步 Buck（下管为续流二极管，电流不可反向）分析临界断续点"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        }
+      ]
+    },
+    {
+      "id": "W4-03",
+      "stage": "week4",
+      "stage_label": "第 4 周 · 开关电源与 LDO",
+      "category": "开关电源/LDO",
+      "difficulty": "电路排错",
+      "title": "Buck 输出纹波成因拆解 & 示波器规范测纹波",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "电源纹波",
+        "示波器测量",
+        "ESR/ESL"
+      ],
+      "schematic": "buck_ripple",
+      "prompt": "你在调试 81 路电源功率板时，拿普通示波器探头夹着长长的鳄鱼夹地线，测得 3.3V 输出纹波竟然高达 180mVpp（满屏高频毛刺），远超设计目标 30mVpp。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "Buck 输出纹波电压 ΔVout 主要由哪三部分叠加而成？如果你用的是铝电解电容 vs MLCC，哪一项占主导？",
+          "placeholder": "分别从 ΔIL×ESR、电容充放电 ΔQ/C、以及 ESL 开关尖峰分析..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "你刚才用长鳄鱼夹测出 180mVpp 很可能测错了！请写出硬件工程师用示波器正确测电源纹波的 4 个标准操作要点。",
+          "placeholder": "从接地方式、带宽限制、耦合方式、探头衰减比和测点位置回答..."
+        }
+      ],
+      "hint": "长鳄鱼夹形成一个巨大的环形天线，专门拾取开关节点辐射的磁场噪声！",
+      "mentor_rubric": [
+        "(1) 输出纹波 = 电容充放电纹波 ΔIL/(8·fsw·C) + ESR 压降 ΔIL·ESR + 电容 ESL 引起的高频开关毛刺尖峰。铝电解电容 ESR 大，主要由 ESR 主导（同相三角波）；MLCC 的 ESR 极小，主要由容值充放电主导（近似抛物线）叠加 ESL 尖峰。",
+        "(2) 规范测纹波要点：① 拆掉长鳄鱼夹地线，改用**接地弹簧针**紧贴输出电容两端（最小化接地环路面积）；② 示波器通道开启 **20MHz 带宽限制**（滤除探头拾取的超高频辐射杂波）；③ 使用 **AC 交流耦合**、调小垂直档位提升分辨率；④ 优先用 **1X 探头**（减小本底噪声，注意带宽），测点直接落在最后一级输出电容焊盘上。"
+      ],
+      "specs": [
+        {
+          "k": "被测电源",
+          "v": "500kHz 同步 Buck 输出 3.3V/3A，设计目标输出纹波 ≤ 30mVpp"
+        },
+        {
+          "k": "实测异常现象",
+          "v": "使用示波器 10X 探头 + 15cm 长鳄鱼夹地线，全带宽 200MHz 测得 180mVpp 满屏毛刺"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SNVA021 (AN-1149) & SLPA005",
+          "title": "Layout Guidelines for Switching Power Supplies & Reducing Ringing",
+          "note": "Buck 高频热回路（Hot Loop）识别、SW/FB/PGND 布局铁律，以及弹簧接地针 + 20MHz 限宽规范测纹波。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        }
+      ]
+    },
+    {
+      "id": "W4-04",
+      "stage": "week4",
+      "stage_label": "第 4 周 · 开关电源与 LDO",
+      "category": "开关电源/LDO",
+      "difficulty": "直觉概念",
+      "title": "同步 Buck 的 Bootstrap 自举电容原理与 100% 占空比限制",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "自举电路",
+        "高边NMOS",
+        "最大占空比"
+      ],
+      "schematic": "buck_topology",
+      "prompt": "几乎所有同步 Buck 芯片的 BST（BOOT）和 SW 引脚之间，都会跨接一颗 0.1uF 的自举电容（Bootstrap Cap）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "这颗自举电容在开关周期的“下管导通期”和“上管导通期”分别起什么作用？为什么上管必须靠它才能完全导通？",
+          "placeholder": "追踪 SW 节点在 0V 和 Vin 之间跳变时 BST 点的电位..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果某应用要求输入 5.1V 转输出 5.0V（需要接近 100% 占空比常通），带普通自举电路的同步 Buck 会发生什么问题？怎么解决？",
+          "placeholder": "如果下管一直不导通，自举电容的电荷还能补充吗？"
+        }
+      ],
+      "hint": "上管是 NMOS，完全导通时 SW 点电压等于 Vin，此时 G 极电压必须比 Vin 还要高 5V 左右！",
+      "mentor_rubric": [
+        "(1) 下管导通时，SW 被拉到 GND（0V），内部 5V 电源通过自举二极管给自举电容充电至 ~5V；上管需要导通时，SW 电位跳升到 Vin，由于电容两端电压不能突变，BST 点电压被“自举”抬高到 Vin + 5V，从而给上管驱动器提供足够的 Vgs = 5V 使高边 NMOS 彻底导通。",
+        "(2) 若长期 100% 占空比（下管从不导通），自举电容无充电机会，因漏电流逐渐放电掉压，最终上管驱动不足进入线性区发热或欠压关断。解决：选支持 100% 占空比的芯片（内部集成电荷泵刷新，或上管采用 PMOS）。"
+      ],
+      "specs": [
+        {
+          "k": "拓扑结构",
+          "v": "同步 Buck 芯片内置高边 NMOS + 低边 NMOS，内部辅助稳压源 5V 经自举二极管接 BST 引脚"
+        },
+        {
+          "k": "自举电容",
+          "v": "BST 与 SW 引脚之间跨接 0.1uF / 16V 陶瓷电容；第 (2) 问工况为 Vin = 5.1V → Vout = 5.0V"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLUA618A",
+          "title": "Fundamentals of MOSFET and IGBT Gate Driver Circuits",
+          "note": "功率开关圣经：深度拆解米勒平台物理过程、栅极驱动电阻 Rg 权衡、慢开快关二极管及导通/开关损耗。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        }
+      ]
+    },
+    {
+      "id": "W4-05",
+      "stage": "week4",
+      "stage_label": "第 4 周 · 开关电源与 LDO",
+      "category": "开关电源/LDO",
+      "difficulty": "电路排错",
+      "title": "开关电源 PCB Layout “热回路”与地平面处理",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "热回路HotLoop",
+        "电源Layout",
+        "PGND与AGND"
+      ],
+      "schematic": "buck_hotloop",
+      "prompt": "你的 81 路功率板上有几十路开关电源，如果 PCB 布局不规范，不仅单路纹波超标，多路之间还会互相串扰导致采样乱跳、芯片复位。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "在 Buck 电路中，所谓的“高频电流突变热回路（Hot Loop）”是指哪几个器件组成的闭合环路？为什么输入电容必须比输出电容更紧贴芯片 VIN/GND 引脚？",
+          "placeholder": "分辨哪一段路径的电流是脉冲方波（di/dt 最大），哪一段是连续三角波..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "SW 节点铺铜面积应该尽量大还是尽量紧凑？FB 反馈分压电阻应该靠近芯片引脚还是靠近输出电容？PGND 和 AGND 怎么连接？",
+          "placeholder": "分别解释这三个经典 Layout 铁律..."
+        }
+      ],
+      "hint": "Buck 输入侧电流是断续方波（极大 di/dt），输出侧经过电感后电流是连续三角波；SW 节点有剧烈的 dV/dt 电场辐射。",
+      "mentor_rubric": [
+        "(1) Buck 热回路 = 输入高频陶瓷电容 → 上管 → 下管/续流二极管 → 回到输入电容地。该环路电流在 0 与 Iout 间瞬间切换（di/dt 极大），环路面积越大寄生电感越大，产生严重振铃与磁场 EMI；输出侧经电感滤波电流连续，故输入电容优先级最高，必须紧贴芯片 VIN/PGND 最小化环路面积。",
+        "(2) ① SW 节点既有高 dV/dt 又有散热需求，应在满足载流/散热前提下**尽量短粗紧凑**，绝不铺成大面积天线，且下方避免敏感信号穿过；② FB 分压电阻紧靠芯片 FB 引脚，反馈采样线从输出电容正端避开 SW 和电感引回（降低高阻 FB 节点拾噪）；③ PGND 与 AGND 在芯片底层散热焊盘或输入/输出电容地处**单点汇合**，防止大脉冲电流流经敏感模拟参考地。"
+      ],
+      "specs": [
+        {
+          "k": "板卡场景",
+          "v": "81 路功率板高密度多路 Buck（每路 500kHz~1MHz，开关边沿 < 10ns）"
+        },
+        {
+          "k": "涉及关键节点",
+          "v": "VIN 输入电容、上下管回路、SW 开关节点、FB 反馈分压网络（高阻几十 kΩ）、PGND 与 AGND"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SNVA021 (AN-1149) & SLPA005",
+          "title": "Layout Guidelines for Switching Power Supplies & Reducing Ringing",
+          "note": "Buck 高频热回路（Hot Loop）识别、SW/FB/PGND 布局铁律，以及弹簧接地针 + 20MHz 限宽规范测纹波。"
+        }
+      ]
+    },
+    {
+      "id": "W5-01",
+      "stage": "week5",
+      "stage_label": "第 5 周 · 数字电路与接口",
+      "category": "数字接口",
+      "difficulty": "电路排错",
+      "title": "3.3V 与 1.8V 跨电压域直连风险与电平转换选型",
+      "estimated_min": 5,
+      "project_links": [
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "电平转换",
+        "IO耐压与反灌",
+        "CMOS逻辑阈值"
+      ],
+      "schematic": "level_shift",
+      "prompt": "在 Zynq-7020 核心板设计中，PS 端某 Bank 供电为 1.8V，但你需要对接一个 3.3V 的外设芯片（如串口或 I2C 器件）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "如果把 3.3V 的输出引脚直接连到 1.8V Bank 的输入引脚（且该引脚不标称 3.3V tolerant），芯片内部会发生什么电流路径导致损坏或系统异常？",
+          "placeholder": "想想 IO 内部的 ESD 钳位二极管和“电源反灌”现象..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "单颗 NMOS 管搭建的经典双向电平转换电路（适合 I2C）能否直接拿来给 50MHz 的高速 SPI 或 SDIO 做电平转换？为什么？高速接口该用什么方案？",
+          "placeholder": "对比开漏上拉上升速度 vs 推挽专用电平转换芯片..."
+        }
+      ],
+      "hint": "IO 引脚到 VDD 通常有一个 ESD 保护二极管；单 NMOS 双向转换依赖上拉电阻建立高电平。",
+      "mentor_rubric": [
+        "(1) 3.3V 信号超过 1.8V + 0.3V 后，会通过 1.8V 芯片内部 IO 对 VDD 的 ESD 钳位二极管正向导通，形成大灌电流烧毁 ESD 二极管，甚至通过 IO 把 1.8V 电源轨“反灌”抬高导致芯片闩锁（Latch-up）或异常上电！反过来 1.8V 输出驱动 3.3V 输入时，通常达不到 3.3V 芯片的 VIH_min（常为 0.7×3.3V = 2.31V），导致无法识别高电平。",
+        "(2) 单 NMOS 方案依靠外部上拉电阻给寄生电容充电形成高电平，上升沿太慢，仅适用于 ≤400kHz~1MHz 的开漏低速总线（I2C）；50MHz 高速推挽信号（SPI/SDIO）必须用带方向控制（DIR）的专用推挽电平转换芯片（如 SN74AVC4T245/TXU0104，且注意比无方向自动翻转 TXB 系列抗容性负载更稳）。"
+      ],
+      "specs": [
+        {
+          "k": "两侧电压域",
+          "v": "Zynq-7020 PS Bank 供电 VCCO = 1.8V（引脚最大耐压 VCCO + 0.5V = 2.3V）；外设为 3.3V 供电"
+        },
+        {
+          "k": "速率需求",
+          "v": "第 (2) 问需对比 400kHz I2C（开漏）与 50MHz SPI / SDIO（高速推挽）两种接口"
+        }
+      ],
+      "sources": [
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "DS187 & UG933",
+          "title": "Zynq-7000 SoC DC/AC Switching Characteristics & PCB Design Guide",
+          "note": "Zynq-7020 官方 IO Bank 耐压限制、1.0V→1.8V→1.5V/3.3V 上电时序、PS_POR_B 复位与 DDR3 Fly-by 等长规范。"
+        },
+        {
+          "org": "NXP Semiconductors",
+          "doc_id": "UM10204",
+          "title": "I²C-bus Specification and User Manual (Rev. 7)",
+          "note": "I2C 全球官方标准：开漏线与结构、Standard(100kHz, tr≤1000ns) / Fast(400kHz, tr≤300ns)、Iol=3mA 与 VOL≤0.4V。"
+        }
+      ]
+    },
+    {
+      "id": "W5-02",
+      "stage": "week5",
+      "stage_label": "第 5 周 · 数字电路与接口",
+      "category": "数字接口",
+      "difficulty": "定量计算",
+      "title": "建立/保持时间（Setup/Hold）时序裕量与亚稳态直觉",
+      "estimated_min": 6,
+      "project_links": [
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "Setup/Hold时序",
+        "亚稳态",
+        "跨时钟域"
+      ],
+      "schematic": "timing_diagram",
+      "prompt": "无论面硬件研发还是 FPGA/数字 IC，这道题出现频率极高。两个同频触发器 FF1 → 组合逻辑 → FF2，时钟周期 T = 10ns（100MHz），触发器自身参数 Tco = 1.5ns，Tsu = 1.0ns，Th = 0.5ns，时钟偏斜（Skew，FF2 滞后于 FF1）Tskew = 0.3ns。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "请算出组合逻辑最大允许延时 Tcomb_max（满足建立时间）和最小允许延时 Tcomb_min（满足保持时间）。如果系统工作后发现违背了 Hold Time，靠“把时钟频率降到 50MHz”能解决吗？为什么？",
+          "placeholder": "分别列出 Setup 和 Hold 不等式并判断频率对 Hold 的影响..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "当一个外部异步按键/中断信号进入 Zynq 的同步时钟域时，为什么会发生“亚稳态”？用两级触发器打拍（Synchronizer）能 100% 消除亚稳态吗？它的真正作用是什么？",
+          "placeholder": "从采样窗口违例和 MTBF 概率角度说明..."
+        }
+      ],
+      "hint": "Hold 检查是在同一个时钟沿发生的，公式里有没有时钟周期 T？两级打拍是为了给第一级一个完整时钟周期去稳定。",
+      "mentor_rubric": [
+        "(1) Setup 约束：Tco + Tcomb_max + Tsu ≤ T + Tskew → Tcomb_max ≤ 10 + 0.3 - 1.5 - 1.0 = 7.8ns；Hold 约束：Tco + Tcomb_min ≥ Th + Tskew → Tcomb_min ≥ 0.5 + 0.3 - 1.5 = -0.7ns（即 ≥0 即可满足，但若 Tskew 过大导致右侧为正则易违例）。降频不能解决 Hold 违例！因为 Hold 检查针对同一个时钟沿的数据过快冲刷，与时钟周期 T 无关，必须加延时（Buffer）或优化时钟 Skew。",
+        "(2) 异步信号跳变随机落入触发器的 Tsu+Th 采样窗口时，内部锁存器可能停留在 0 和 1 之间的非稳态（亚稳态）并振荡。两级打拍不能 100% 消除，而是给第一级预留一整周期恢复稳定，将亚稳态传播到后级逻辑的概率降到极低（MTBF 提升到数百年以上），注意两级打拍仅适用单 bit 慢速信号，多 bit 需用异步 FIFO 或格雷码/握手。"
+      ],
+      "specs": [
+        {
+          "k": "时钟与频率",
+          "v": "同步系统时钟周期 T = 10ns（100MHz），时钟偏斜 Tskew = Tclk2 - Tclk1 = +0.3ns（FF2 滞后）"
+        },
+        {
+          "k": "触发器时序参数",
+          "v": "时钟到输出延时 Tco = 1.5ns，建立时间 Tsu = 1.0ns，保持时间 Th = 0.5ns"
+        },
+        {
+          "k": "异步场景",
+          "v": "第 (2) 问为外部异步机械按键/中断信号进入 100MHz 同步时钟域"
+        }
+      ],
+      "sources": [
+        {
+          "org": "TI / Xilinx",
+          "doc_id": "SCBA004 & UG949",
+          "title": "TI CMOS Logic Floating Input Guide & Xilinx UltraFast Timing Closure",
+          "note": "CMOS 浮空输入引发上下管直通穿通电流机理；同步时序 Setup/Hold 约束与异步信号两级打拍 MTBF 原理。"
+        }
+      ]
+    },
+    {
+      "id": "W5-03",
+      "stage": "week5",
+      "stage_label": "第 5 周 · 数字电路与接口",
+      "category": "数字接口",
+      "difficulty": "直觉概念",
+      "title": "推挽 / 开漏 / 三态门 & CMOS 输入脚悬空功耗暴增坑",
+      "estimated_min": 4,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "CMOS结构",
+        "浮空输入",
+        "推挽与开漏"
+      ],
+      "schematic": "cmos_inv",
+      "prompt": "在调试低功耗单板或排查逻辑芯片莫名其妙发烫时，经常能抓到一个隐藏 Bug：某颗 CMOS 逻辑门或芯片未使用的数字输入引脚被画原理图的人直接悬空（Floating）了。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "为什么 CMOS 逻辑器件的输入引脚绝对不能悬空，而未使用的输出引脚通常可以悬空？（结合 CMOS 反相器内部上下两颗 PMOS/NMOS 管解释）",
+          "placeholder": "当输入电压飘在 1/2 Vcc 附近时，上下两颗 MOS 管处于什么状态？"
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "对比推挽输出（Push-Pull）、开漏输出（Open-Drain）和三态输出（Tri-State），各自最典型的适用场景是什么？",
+          "placeholder": "比如高速单向信号、多设备总线复用、线与中断等..."
+        }
+      ],
+      "hint": "CMOS 输入栅极阻抗极高，悬空极易感应出中间电位，让上拉 PMOS 和下拉 NMOS 同时微导通。",
+      "mentor_rubric": [
+        "(1) CMOS 输入阻抗极高，悬空易受电场耦合飘到 Vcc/2 附近，导致输入级上 PMOS 和下 NMOS **同时导通**，在电源与地之间形成直通穿通电流（Shoot-through Current），造成功耗暴增、芯片发烫甚至输出随机震荡；未用输入脚必须经上下拉接明确电平（或配置内部上下拉/输出低）。未用输出脚内部电平确定，悬空无直通问题。",
+        "(2) 推挽：强拉强灌、边沿快，适合单向点对点高速信号（SPI/UART/时钟），但两个推挽输出绝不能短接；开漏：支持线与与电平转换（I2C、共用中断/复位信号）；三态（高/低/高阻 Hi-Z）：允许多个设备分时共享同一根高速并行总线（如数据总线、SPI MISO）。"
+      ],
+      "specs": [
+        {
+          "k": "器件工艺",
+          "v": "标准 3.3V CMOS 逻辑门/MCU GPIO（输入漏电流 < 1uA，输入阻抗 > 10MΩ）"
+        },
+        {
+          "k": "异常现象",
+          "v": "一块待机应仅 5mA 的板卡上电后电流飘到 45mA 且逻辑门温热，排查发现 2 个未用输入脚悬空"
+        }
+      ],
+      "sources": [
+        {
+          "org": "TI / Xilinx",
+          "doc_id": "SCBA004 & UG949",
+          "title": "TI CMOS Logic Floating Input Guide & Xilinx UltraFast Timing Closure",
+          "note": "CMOS 浮空输入引发上下管直通穿通电流机理；同步时序 Setup/Hold 约束与异步信号两级打拍 MTBF 原理。"
+        }
+      ]
+    },
+    {
+      "id": "W5-04",
+      "stage": "week5",
+      "stage_label": "第 5 周 · 数字电路与接口",
+      "category": "数字接口",
+      "difficulty": "电路排错",
+      "title": "工业与板间常见总线硬件必坑点（SPI / CAN / RS485）",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "SPI硬件",
+        "CAN/RS485端接",
+        "差分抗干扰"
+      ],
+      "schematic": "can_rs485",
+      "prompt": "你的 81 路功率板未来很可能需要通过 CAN 或 RS485 与上位机通信，或者板上通过 SPI 菊花链控制多路 DAC/ADC。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "CAN 和 RS485 为什么比 UART 更适合长距离强干扰工业现场？为什么总线最两端必须各加一颗 120Ω 终端电阻，而中间节点不能加？",
+          "placeholder": "从差分共模抑制与双绞线特征阻抗匹配解释..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果两个独立供电的远距离 RS485 机柜只连了 A、B 两根线不共地（也没做隔离），通信时常出现乱码甚至烧芯片，原因是什么？另外，SPI 总线的 CS 片选脚为什么通常建议加外部上拉电阻？",
+          "placeholder": "思考共模电压范围（如 -7V~+12V）和上电初始化期间的误选通..."
+        }
+      ],
+      "hint": "差分接收器能容忍的共模电压也是有上限的！MCU 复位期间 GPIO 默认高阻态，没有上拉的 CS 脚可能飘低误操作 Flash。",
+      "mentor_rubric": [
+        "(1) 差分传输（A-B / CANH-CANL）利用双绞线对称性使外部电磁干扰表现为共模噪声，接收器做减法大幅抵消共模干扰。双绞线特征阻抗约 120Ω，两端各接 120Ω 吸收末端反射波（总等效 60Ω）；中间节点也加会导致并联总阻抗暴跌，驱动器过载拉不动波形。",
+        "(2) 两个独立接地机柜间存在地电位差（可能达几十伏），不共地/不隔离会超出 RS485 收发器共模耐压范围（典型 -7V~+12V）导致乱码或烧毁，长距离强干扰场景应使用隔离收发器 + 隔离电源（或三线共地并限流）。SPI 的 CS 加外部上拉是为了保证 MCU 上电复位 IO 为高阻期间，外设处于确定不选中态，防止误写 Flash 或外设总线冲突。"
+      ],
+      "specs": [
+        {
+          "k": "工业总线条件",
+          "v": "CAN / RS485 双绞线长度 100 米，线缆特征阻抗 Z0 ≈ 120Ω，收发器共模耐压 -7V ~ +12V"
+        },
+        {
+          "k": "板内 SPI 条件",
+          "v": "Zynq 通过 SPI 挂载多颗外设与 QSPI Flash，上电复位期间主控 GPIO 默认为高阻态（Hi-Z）"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLLA272D",
+          "title": "The RS-485 Design Guide",
+          "note": "120Ω 双绞线两端终端匹配、共模电压范围 (-7V ~ +12V) 与长距离地电位差隔离防护权威指南。"
+        }
+      ]
+    },
+    {
+      "id": "W5-05",
+      "stage": "week5",
+      "stage_label": "第 5 周 · 数字电路与接口",
+      "category": "数字接口",
+      "difficulty": "直觉概念",
+      "title": "Zynq 多路电源上电时序与复位电路坑点",
+      "estimated_min": 5,
+      "project_links": [
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "上电时序",
+        "PowerGood链",
+        "复位电路"
+      ],
+      "schematic": "zynq_power_seq",
+      "prompt": "Zynq-7020 至少包含 VCCPINT/VCCINT (1.0V)、VCCPAUX/VCCAUX (1.8V)、VCCO_DDR (1.5V/1.35V) 以及各个 IO Bank 供电，手册对上电时序和 PS_POR_B 复位有明确规定。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "如果不满足核心先上电、辅助/IO 后上电（或各路压差限制），芯片可能会出现什么风险？硬件上最常用什么低成本可靠方案把多路 Buck 串成固定上电顺序？",
+          "placeholder": "想想 Power Good（PG）信号级联下一路 EN 使能脚..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "为什么在复杂 SoC/FPGA 系统里，不建议只用一个简单的“阻容（RC）上电复位电路”，而推荐使用专用电压监控复位芯片（Supervisor IC）？",
+          "placeholder": "考虑电源缓慢爬升、短时掉电（Brown-out）和下电电容残留电荷..."
+        }
+      ],
+      "hint": "PG → EN 链式级联是最经典的纯硬件时序方案；如果电源闪断 10ms，普通 RC 复位电容来得及放完电吗？",
+      "mentor_rubric": [
+        "(1) 时序违例可能触发内部寄生可控硅闩锁（Latch-up）、大冲击电流、IO 状态未定义误驱动外设或配置启动失败。经典纯硬件方案：利用前一级电源芯片的 Power Good（PG，开漏输出）经上拉连到下一级电源芯片的 EN 使能脚（按 1.0V → 1.8V → 1.5V/3.3V 级联），最后一路 PG 触发 PS_POR_B 释放复位。",
+        "(2) 简单 RC 复位在电源短时跌落（Brown-out）或快速掉电再上电时，电容电荷来不及泄放会导致无法可靠产生复位脉冲；且电源爬升慢时阈值不精准易造成逻辑跑飞。专用复位芯片（如 TPS3808/ADM811）具备精准欠压门限、固定延时脉宽与掉电立即拉低能力。"
+      ],
+      "specs": [
+        {
+          "k": "Zynq-7020 电源轨",
+          "v": "VCCPINT/VCCINT = 1.0V，VCCPAUX/VCCAUX = 1.8V，VCCO_DDR = 1.5V，Bank IO = 3.3V"
+        },
+        {
+          "k": "电源芯片接口",
+          "v": "每路 Buck 均带开漏 Power Good (PG) 输出脚和 EN 使能脚；整板需要可靠 PS_POR_B 上电复位"
+        }
+      ],
+      "sources": [
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "DS187 & UG933",
+          "title": "Zynq-7000 SoC DC/AC Switching Characteristics & PCB Design Guide",
+          "note": "Zynq-7020 官方 IO Bank 耐压限制、1.0V→1.8V→1.5V/3.3V 上电时序、PS_POR_B 复位与 DDR3 Fly-by 等长规范。"
+        }
+      ]
+    },
+    {
+      "id": "W6-01",
+      "stage": "week6",
+      "stage_label": "第 6 周 · 高速入门与综合排错",
+      "category": "高速SI/PI",
+      "difficulty": "直觉概念",
+      "title": "传输线反射与串联端接电阻的黄金摆放位置",
+      "estimated_min": 5,
+      "project_links": [
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "特征阻抗",
+        "信号反射",
+        "串联端接"
+      ],
+      "schematic": "series_term",
+      "prompt": "在 Zynq 核心板上，50MHz 的以太网 RGMII 时钟或 QSPI 时钟线上，原理图里常串联一颗 22Ω~33Ω 的电阻（单端走线阻抗控制为 50Ω）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "判断一根走线需不需要当成“高速传输线”考虑反射，核心是看它的时钟频率（比如 10MHz vs 100MHz），还是看信号的**上升时间 Tr**？为什么？",
+          "placeholder": "哪怕 1MHz 方波，如果边沿上升时间只有 0.5ns 呢？"
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "这颗 22Ω~33Ω 的串联端接电阻为什么必须**紧靠发送端（驱动端）**摆放，而不能放在接收端？阻值为什么是 22~33Ω 而不是 50Ω？",
+          "placeholder": "算一下驱动器内阻 Ro + 串联电阻 Rs ≈ 走线阻抗 Z0，并追踪反射波路径..."
+        }
+      ],
+      "hint": "关键在于走线延时 Td 与信号上升时间 Tr 的比较（经典判据：走线长度 > L_knee，约 Tr 对应传播距离的 1/6）；串联端接是吸收从接收端折返的二次反射波！",
+      "mentor_rubric": [
+        "(1) 核心看**上升时间 Tr**（信号有效带宽 f_knee ≈ 0.35~0.5 / Tr），而不是基频！哪怕 1MHz 方波，只要边沿够陡（Tr < 1ns），高次谐波能量极大，走线超过几厘米就会产生严重反射振铃。",
+        "(2) 发送端芯片本身具有约 15~25Ω 的输出内阻 Ro，串联 Rs = 22~33Ω 后使 Ro + Rs ≈ Z0（50Ω）实现源端匹配。信号到达高阻接收端全反射形成完整逻辑电平后，反射波沿线返回源端被匹配阻抗完全吸收，不再二次反射来回振荡！若放在接收端则无法吸收返回波，失去端接意义。"
+      ],
+      "specs": [
+        {
+          "k": "信号特征",
+          "v": "RGMII / QSPI 时钟信号，上升时间 Tr = 0.8ns（PCB FR4 传播速度约 15cm/ns），走线长 12cm"
+        },
+        {
+          "k": "阻抗参数",
+          "v": "单端微带线特征阻抗 Z0 = 50Ω，发送端驱动器输出内阻 Ro ≈ 20Ω，接收端为高阻 CMOS 输入"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Eric Bogatin / Howard Johnson",
+          "doc_id": "Signal & Power Integrity",
+          "title": "《信号完整性与电源完整性分析》&《高速数字设计》",
+          "note": "有效带宽 f_knee ≈ 0.35/Tr、源端串联端接 Ro+Rs=Z0、高频最小电感回流与伴随地过孔理论基础。"
+        }
+      ]
+    },
+    {
+      "id": "W6-02",
+      "stage": "week6",
+      "stage_label": "第 6 周 · 高速入门与综合排错",
+      "category": "高速SI/PI",
+      "difficulty": "电路排错",
+      "title": "高速信号回流路径与跨平面分割（Split Plane）灾难",
+      "estimated_min": 5,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "回流路径",
+        "跨分割",
+        "串扰与EMI"
+      ],
+      "schematic": "split_plane",
+      "prompt": "新手画 4 层或 6 层板时，常喜欢把地平面切成 AGND 和 DGND，或者在电源层把 3.3V 和 1.8V 切开，结果一条 125MHz 的高速信号线横跨过了参考平面的分割缝隙。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "直流/低频电流的回流遵循“最小电阻路径”，而高频信号的回流遵循什么路径？当高速走线跨过参考平面缝隙时，回流电流会怎么走，从而引发哪三个直接后果？",
+          "placeholder": "从“最小电感/最小环路面积”出发，分析阻抗突变、EMI 和串扰..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果高速信号必须换层（比如从 L1 换到 L4），且前后参考的都是地平面（L2 和 L3），打过孔时旁边最应该顺手打什么孔？如果参考平面一个是 GND 一个是 VCC 呢？",
+          "placeholder": "思考回流电流如何跟着信号一起换层..."
+        }
+      ],
+      "hint": "高频回流紧贴信号线正下方的参考平面流动；信号换层时，回流也要在平面间换层！",
+      "mentor_rubric": [
+        "(1) 高频回流遵循**最小电感（最小阻抗/最小环路面积）路径**，紧贴信号线正下方参考平面流动。跨缝时回流被迫绕行大圈，导致：① 跨越处特征阻抗突变产生反射；② 大电流环路形成强辐射天线，EMI 暴增；③ 绕行回流与其他跨缝信号共用地阻抗，产生严重串扰。",
+        "(2) 参考同为 GND 平面换层时，在信号过孔紧邻处打 **伴随地过孔（Stitching Ground Via）** 提供最短回流通道；若从 GND 参考换到 VCC 参考，需在过孔旁就近放置一颗**高频去耦缝合电容（如 0.1uF）**连接 GND 与 VCC 为高频回流搭桥。"
+      ],
+      "specs": [
+        {
+          "k": "叠层背景",
+          "v": "6 层板，高速信号（125MHz，边沿 0.6ns）走在 L1 顶层，紧邻的 L2 参考平面被切出了一条 30mil 缝隙"
+        },
+        {
+          "k": "换层场景",
+          "v": "第 (2) 问信号通过过孔从 L1 换到 L4，对比“L2/L3 同为 GND”与“L2=GND、L3=VCC”两种情况"
+        }
+      ],
+      "sources": [
+        {
+          "org": "Henry W. Ott",
+          "doc_id": "EMC Engineering Ch.16",
+          "title": "《电磁兼容工程》—— 混合信号 PCB 分区布局与完整统一地平面原则",
+          "note": "工业界经典规范：严禁在高速信号参考地平面之间乱切缝隙或串联磁珠阻断高频回流。"
+        },
+        {
+          "org": "Eric Bogatin / Howard Johnson",
+          "doc_id": "Signal & Power Integrity",
+          "title": "《信号完整性与电源完整性分析》&《高速数字设计》",
+          "note": "有效带宽 f_knee ≈ 0.35/Tr、源端串联端接 Ro+Rs=Z0、高频最小电感回流与伴随地过孔理论基础。"
+        }
+      ]
+    },
+    {
+      "id": "W6-03",
+      "stage": "week6",
+      "stage_label": "第 6 周 · 高速入门与综合排错",
+      "category": "高速SI/PI",
+      "difficulty": "直觉概念",
+      "title": "Zynq DDR3 布线核心：Fly-by 拓扑、VTT/VREF 与等长规则",
+      "estimated_min": 6,
+      "project_links": [
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "DDR3布线",
+        "Fly-by拓扑",
+        "等长规则",
+        "VTT/VREF"
+      ],
+      "schematic": "ddr3_flyby",
+      "prompt": "你在画 Zynq-7020 核心板时，外挂了两颗 16-bit DDR3 组成 32-bit 位宽（这是面试官看到你简历后 100% 会深挖的点）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "DDR3 的地址/控制/时钟线（ADD/CMD/CTRL/CLK）采用 Fly-by 菊花链拓扑，而不是早期 DDR2 的 T 型分支拓扑，目的是什么？末端接的端接电阻（如 40~50Ω）为什么接到 VTT（0.75V）而不是直接接地？",
+          "placeholder": "思考 Stub 支路反射，以及 VTT 的吸收/拉灌电流能力..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "DDR3 绕等长时，数据线（DQ/DM）需要跟谁做**组内等长**？字节组（Byte Lane 0/1/2/3）之间需要强求严格等长吗？地址/控制线又是以谁为基准等长？",
+          "placeholder": "理清 DQ vs DQS、不同 Byte Lane 之间、以及 ADD/CMD vs CLK 的基准关系..."
+        }
+      ],
+      "hint": "DDR3 具备读写校准（Write Leveling）机制来补偿 Fly-by 到不同颗粒的飞行时间差；每个 Byte Lane 有独立的 DQS 伴随时钟！",
+      "mentor_rubric": [
+        "(1) Fly-by 拓扑大幅缩短分支长度（Stub），抑制高频多分支引起的严重反射，显著提升信号完整性（时延差由 DDR3 控制器 Write Leveling 自动校准）。末端并联端接到 VTT = VDDQ/2（0.75V）既匹配阻抗消除反射，又使逻辑高/低态驱动电流对称且功耗减半（注意 VTT 电源必须具备双向拉电流/灌电流 Sink & Source 能力）。",
+        "(2) 组内等长：每组 8 根 DQ + 1 根 DM 必须以**本组的差分 DQS** 为基准严格等长（通常 ±10~25mil）；不同 Byte Lane 之间约束较宽（依托 Write Leveling），只需满足 DQS 相对 CLK 的宏观飞行时间约束（如 CLK ≥ DQS 或按 Xilinx UG933 规范）；地址/控制/命令线以**差分 CLK** 为基准等长（通常 ±50~100mil）。"
+      ],
+      "specs": [
+        {
+          "k": "内存配置",
+          "v": "Zynq-7020 外挂 2 颗 16-bit DDR3（组成 32-bit 位宽），数据速率 1066Mbps，VDDQ = 1.5V"
+        },
+        {
+          "k": "终端供电",
+          "v": "Fly-by 末端并联端接电阻 Rtt ≈ 40~50Ω 接到 VTT = 0.75V（VDDQ/2）"
+        }
+      ],
+      "sources": [
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "DS187 & UG933",
+          "title": "Zynq-7000 SoC DC/AC Switching Characteristics & PCB Design Guide",
+          "note": "Zynq-7020 官方 IO Bank 耐压限制、1.0V→1.8V→1.5V/3.3V 上电时序、PS_POR_B 复位与 DDR3 Fly-by 等长规范。"
+        },
+        {
+          "org": "Eric Bogatin / Howard Johnson",
+          "doc_id": "Signal & Power Integrity",
+          "title": "《信号完整性与电源完整性分析》&《高速数字设计》",
+          "note": "有效带宽 f_knee ≈ 0.35/Tr、源端串联端接 Ro+Rs=Z0、高频最小电感回流与伴随地过孔理论基础。"
+        }
+      ]
+    },
+    {
+      "id": "W6-04",
+      "stage": "week6",
+      "stage_label": "第 6 周 · 高速入门与综合排错",
+      "category": "高速SI/PI",
+      "difficulty": "面试压轴",
+      "title": "【大厂综合排错实战】Zynq 核心板上电 1.0V 核电跌落重启且发烫",
+      "estimated_min": 8,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "Bring-up排错",
+        "短路定位",
+        "电源跌落"
+      ],
+      "schematic": "zynq_power_seq",
+      "prompt": "大厂硬件研发一面/二面最经典的压轴场景题：你新打回来的第一版 Zynq-7020 核心板刚贴完片，接上 5V 稳压源（限流设为 1A）上电后，发现电源瞬间触发恒流限流、5V 被拉低到 2.8V，1.0V 核电芯片微烫且不停打嗝重启。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "在你再次盲目通大电流把板子烧穿之前，请按“先断电 → 再分段隔离 → 再限流定位”的工程逻辑，写出你的完整排查步骤树（至少 4 步）。",
+          "placeholder": "比如先测什么阻值？怎么判断是电源芯片问题还是后级 Zynq 短路？怎么精准抓出短路颗电容？"
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "假设你测出 1.0V 对地电阻只有 0.8Ω（明显异常短路），但 1.0V 轨上挂了 30 颗去耦电容和 1 颗 BGA 芯片，绝不可能一颗颗全拆！请说出至少 2 种实验室里精准定位哪颗器件短路的高效绝招。",
+          "placeholder": "想想热成像/松香烧机法（注入低电压可控电流）或毫欧表/四线测压降法..."
+        }
+      ],
+      "hint": "先别急着把限流调大到 5A！1.0V 轨打嗝可能是前级限流、自身短路、或者 BGA 锡珠连锡。",
+      "mentor_rubric": [
+        "(1) 标准 Bring-up 排错树：① 立即断电，先目检/显微镜查电源芯片焊脚、二极管/极性电容方向、锡珠连锡；② 万用表测各电源轨对地电阻/二极管压降（重点比对 5V、1.0V、1.8V、1.5V、3.3V），确认是短路还是启动浪涌超过 1A；③ 利用预留的 0Ω 跳线/磁珠或拆电感断开 1.0V 电源输出与后级负载，先单独验证 1.0V Buck 空载/假负载输出正常；④ 若是上电时序卡死或后级短路，再针对异常支路定位。",
+        "(2) 精准定位短路电容/锡珠的绝招：① **低电压限流烧机 + 热成像仪 / 酒精挥发 / 松香烟熏法**：直接往 1.0V 轨注入 ≤1.0V（绝对不可超核电耐压！）的 0.5A~1.5A 恒流，热成像下发热点直接锁死罪魁祸首（电容击穿或连锡处）；② **四线毫欧表 / 微伏压降追踪法**：注入恒定小电流，用高分辨率万用表逐点测压降最低点顺藤摸瓜找到短路点；③ 若热点在 BGA 下方，则需 X-Ray 查锡珠连锡。"
+      ],
+      "specs": [
+        {
+          "k": "测试现场",
+          "v": "首版 Zynq-7020 核心板刚贴完片，5V 稳压源限流设为 1.0A 首次上电"
+        },
+        {
+          "k": "异常表现",
+          "v": "上电瞬间触发限流，5V 跌到 2.8V；1.0V 核电芯片微烫并打嗝重启；断电测 1.0V 对地仅 0.8Ω"
+        },
+        {
+          "k": "板上负载",
+          "v": "1.0V 核电轨挂有 Zynq BGA 芯片 + 约 30 颗 0402/0603 去耦电容 + 预留 0Ω 跳线/功率电感"
+        }
+      ],
+      "sources": [
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "DS187 & UG933",
+          "title": "Zynq-7000 SoC DC/AC Switching Characteristics & PCB Design Guide",
+          "note": "Zynq-7020 官方 IO Bank 耐压限制、1.0V→1.8V→1.5V/3.3V 上电时序、PS_POR_B 复位与 DDR3 Fly-by 等长规范。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SNVA021 (AN-1149) & SLPA005",
+          "title": "Layout Guidelines for Switching Power Supplies & Reducing Ringing",
+          "note": "Buck 高频热回路（Hot Loop）识别、SW/FB/PGND 布局铁律，以及弹簧接地针 + 20MHz 限宽规范测纹波。"
+        }
+      ]
+    },
+    {
+      "id": "REM-01",
+      "stage": "remediation",
+      "stage_label": "导师定制回炉题",
+      "category": "被动器件",
+      "difficulty": "定量计算",
+      "title": "【定制回炉】手算 MLCC 偏压剩余容值与自谐振频率 SRF",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "MLCC直流偏压",
+        "自谐振频率SRF",
+        "回炉巩固"
+      ],
+      "schematic": "mlcc_decouple",
+      "specs": [
+        {
+          "k": "工况条件",
+          "v": "5.0V 电源轨，需抑制 1MHz 和 50MHz 两处明显开关噪声"
+        },
+        {
+          "k": "C1 手册数据",
+          "v": "10uF / 10V / 0603 / X5R；实查 DC-Bias 曲线：在 5V 下衰减 -60%；寄生电感 ESL1 = 1.0 nH"
+        },
+        {
+          "k": "C2 手册数据",
+          "v": "0.1uF / 16V / 0402 / X7R；实查 DC-Bias 曲线：在 5V 下衰减 -10%；寄生电感 ESL2 = 0.4 nH"
+        },
+        {
+          "k": "计算参考公式",
+          "v": "自谐振频率 f_SRF = 1 / (2π√(L·C))，近似估算可用 2π ≈ 6.28"
+        }
+      ],
+      "prompt": "针对 DIAG-01 暴露的盲区，咱们用真实手册数据做一次定量落地练习（可先用「交互实验室」验证直觉，再手算作答）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "在 5V 直流偏压下，C1 和 C2 的真实有效容值分别是多少？若电路要求 5V 处真实储能容值 ≥ 12uF，至少需要并联几颗 C1？",
+          "placeholder": "用 标称容值 × (1 - 衰减比例) 计算..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "请代入有效容值与 ESL，估算 C1 和 C2 各自的自谐振频率 f_SRF（大概多少 MHz）？在 50MHz 噪声频点下，C1 和 C2 分别呈现容性还是感性？",
+          "placeholder": "算出大概 MHz 数量级，并比较 50MHz 与 f_SRF 的大小..."
+        }
+      ],
+      "hint": "注意单位换算：1uF = 10^-6 F，1nH = 10^-9 H；当信号频率 f > f_SRF 时，感抗超过容抗，电容呈现感性。",
+      "mentor_rubric": [
+        "(1) C1 有效容值 = 10uF × (1 - 60%) = 4.0uF；C2 有效容值 = 0.1uF × (1 - 10%) = 0.09uF。若需 ≥ 12uF，至少需并联 3 颗 C1（工程留余量选 4 颗，或换 0805/25V 减少缩水）。",
+        "(2) C1: f_SRF1 = 1/(2π√(1nH × 4uF)) ≈ 1/(6.28 × 6.32×10^-8) ≈ 2.5 MHz；C2: f_SRF2 = 1/(2π√(0.4nH × 0.09uF)) ≈ 1/(6.28 × 6×10^-9) ≈ 26.5 MHz。在 50MHz 下，两颗其实都超过各自 SRF 呈感性了（但 C2 感抗显著小于 C1，若要专打 50~100MHz 噪声还需补 10nF/1nF 0402 电容！）。"
+      ],
+      "created_at": "2026-12-15 13:23:13",
+      "concept_id": "C1-CAP",
+      "sources": [
+        {
+          "org": "Murata (村田)",
+          "doc_id": "MLCC DC-Bias & SimSurfing",
+          "title": "GRM188R61A106ME69 (10uF/10V/0603/X5R) 直流偏压与阻抗-频率实测指南",
+          "note": "官网 SimSurfing 工具可直接查询任意封装/耐压/材质 MLCC 的 DC-Bias 衰减曲线与自谐振频率 SRF。"
+        },
+        {
+          "org": "AMD / Xilinx",
+          "doc_id": "UG933",
+          "title": "Zynq-7000 SoC PCB Design Guide (Power Distribution & Decoupling)",
+          "note": "官方规定 Zynq-7000 各电源轨大/中/小多档位去耦电容配置与布局要求。"
+        }
+      ]
+    },
+    {
+      "id": "REM-02",
+      "stage": "remediation",
+      "stage_label": "导师定制回炉题",
+      "category": "功率开关",
+      "difficulty": "电路排错",
+      "title": "【定制回炉】MOSFET 手册挑管算温升 + 12V 高边 PMOS 开关电路",
+      "estimated_min": 6,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "Rds(on)选型",
+        "热阻结温",
+        "高边PMOS驱动",
+        "回炉巩固"
+      ],
+      "schematic": "highside_pmos",
+      "specs": [
+        {
+          "k": "负载与控制",
+          "v": "12V / 2A 纯阻性负载（6Ω），MCU GPIO 仅能输出 0V / 3.3V（IO 最大耐压 3.6V），环境温度 Ta = 40℃"
+        },
+        {
+          "k": "候选管 M1 (NMOS)",
+          "v": "Vds=30V, Id=10A, Vgs(th)=2.0~3.0V, Rds(on)@10V=15mΩ, 手册未标 3.3V 下 Rds(on), RθJA=60℃/W"
+        },
+        {
+          "k": "候选管 M2 (NMOS)",
+          "v": "Vds=30V, Id=8A, Vgs(th)=0.7~1.2V, Rds(on)@2.5V=35mΩ, Rds(on)@4.5V=25mΩ, RθJA=80℃/W"
+        },
+        {
+          "k": "高边改造要求",
+          "v": "第 (2) 问改用高边 PMOS（S 接 12V、D 接负载）由 3.3V MCU 控制通断"
+        }
+      ],
+      "prompt": "针对 DIAG-02 暴露的两个核心短板，做一次实战手册选管与高边控制电路设计。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "低边开关用 3.3V MCU 直推 2A 负载，M1 和 M2 应该选哪一颗？请帮选中的那颗算一下导通损耗 P = I²·Rds(on) 和稳态结温 Tj（按最坏 Rds(on) 估算）。",
+          "placeholder": "对比两颗管子在 3.3V 下的导通确定性，并代入公式算出功耗和温度..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果改成高边 PMOS 开关（见上方电路图）：为什么不能把 3.3V MCU GPIO 直接连到 12V PMOS 的 G 极？图中左下角加的那颗小 NMOS（Q2）和上拉电阻 R1 起什么作用？",
+          "placeholder": "想想当 MCU 输出高电平 3.3V 时，PMOS 的 Vgs 是多少？以及 12V 会不会灌进 3.3V MCU？"
+        }
+      ],
+      "hint": "PMOS 的 S 极接在 12V 上，要关断它必须让 G 极电压也等于 12V！但 MCU 引脚最高只耐压 3.6V。",
+      "mentor_rubric": [
+        "(1) 必须选 M2！M1 虽在 10V 下内阻低，但 Vgs(th) 高达 3V 且未标 3.3V 导通电阻，3.3V 根本推不开；M2 是逻辑电平 MOS，在 3.3V 下 Rds(on) ≤ 35mΩ。按 35mΩ 算：P = 2² × 0.035 = 0.14W，ΔT = 0.14W × 80℃/W = 11.2℃，Tj = 40 + 11.2 = 51.2℃（非常凉快安全）。",
+        "(2) 若 3.3V MCU 直连 PMOS G 极：① MCU 输出 3.3V 时，Vgs = 3.3V - 12V = -8.7V，PMOS 根本关不掉！② 上拉到 12V 会经 ESD 二极管反灌烧毁 3.3V MCU！加入小 NMOS（Q2）做电平隔离：MCU 输出 0V → Q2 截止 → R1 把 PMOS 栅极拉到 12V（Vgs=0V，PMOS 彻底关断）；MCU 输出 3.3V → Q2 导通把 PMOS 栅极拉低（注意分压限幅防超 PMOS Vgs_max）→ PMOS 彻底导通！"
+      ],
+      "created_at": "2026-12-15 13:23:13",
+      "concept_id": "C0-MOS",
+      "sources": [
+        {
+          "org": "Alpha & Omega",
+          "doc_id": "AO3400A / AO3401A Datasheet",
+          "title": "常用 30V 逻辑电平 NMOS / PMOS 真实数据手册",
+          "note": "展示 Vgs(th)@250uA 与 Rds(on)@2.5V/4.5V/10V 的区别，以及 ±12V/±20V 最大 Vgs 栅氧耐压红线。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA462",
+          "title": "Semiconductor and IC Package Thermal Metrics",
+          "note": "官方定义结到环境热阻 RθJA 及稳态结温核算公式 Tj = Ta + P × RθJA。"
+        }
+      ]
+    },
+    {
+      "id": "REM-03",
+      "stage": "remediation",
+      "stage_label": "导师定制回炉题",
+      "category": "数字接口",
+      "difficulty": "定量计算",
+      "title": "【定制回炉】定量手算 Zynq I2C 上拉电阻合法区间 [Rp_min, Rp_max]",
+      "estimated_min": 5,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "I2C上拉计算",
+        "RC上升时间",
+        "灌电流Iol",
+        "回炉巩固"
+      ],
+      "schematic": "i2c_pullup",
+      "specs": [
+        {
+          "k": "总线供电与速率",
+          "v": "VCC = 3.3V，Fast Mode 400kHz，规范上升时间上限 tr_max = 300ns"
+        },
+        {
+          "k": "灌电流与低电平",
+          "v": "规范要求低电平 VOL_max = 0.4V 时，引脚最大允许灌电流 Iol_max = 3mA"
+        },
+        {
+          "k": "总线总电容",
+          "v": "实测/估算总线对地寄生电容 Cbus = 150pF"
+        },
+        {
+          "k": "工程计算公式",
+          "v": "Rp_min = (VCC - VOL_max) / Iol_max；Rp_max = tr_max / (0.8473 × Cbus)"
+        }
+      ],
+      "prompt": "把 DIAG-03 的定性直觉变成硬件研发必备的定量手算能力（建议先手算完再去「交互实验室」验算）。",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "请代入已知参数，分别算出上拉电阻的最小允许值 Rp_min 和最大允许值 Rp_max（单位 kΩ）。",
+          "placeholder": "写出每一步代入过程与最终区间..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "在这两个边界之间，如果给你 1.5kΩ、2.2kΩ、4.7kΩ 三个标准阻值，你在 400kHz 下会优先选哪一个？为什么？（提示：权衡上升沿裕量与功耗）",
+          "placeholder": "判断哪个落在了区间外，剩下的怎么权衡..."
+        }
+      ],
+      "hint": "150pF = 150 × 10^-12 F，300ns = 300 × 10^-9 s，乘积后单位是秒/法拉 = 欧姆。",
+      "mentor_rubric": [
+        "(1) Rp_min = (3.3V - 0.4V) / 0.003A ≈ 967Ω ≈ 0.97kΩ；Rp_max = 300×10^-9 / (0.8473 × 150×10^-12) ≈ 2360Ω ≈ 2.36kΩ。合法区间为 [0.97kΩ, 2.36kΩ]！",
+        "(2) 4.7kΩ 已经超出了 2.36kΩ 上限（上升沿约 600ns 会违例！）；1.5kΩ 和 2.2kΩ 都合法，其中 1.5kΩ~2.0kΩ 给寄生电容预留的边沿裕量更足、抗干扰更好，2.2kΩ 功耗略低但非常逼近 2.36kΩ 上限（如果多挂一颗芯片电容变大就可能超标），因此 400kHz 较重总线优先选 1.5kΩ~1.8kΩ！"
+      ],
+      "created_at": "2026-12-15 13:23:13",
+      "concept_id": "C0-I2C",
+      "sources": [
+        {
+          "org": "NXP Semiconductors",
+          "doc_id": "UM10204",
+          "title": "I²C-bus Specification and User Manual (Rev. 7)",
+          "note": "I2C 全球官方标准：开漏线与结构、Standard(100kHz, tr≤1000ns) / Fast(400kHz, tr≤300ns)、Iol=3mA 与 VOL≤0.4V。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA689",
+          "title": "I²C Bus Pullup Resistor Calculation",
+          "note": "官方推导 Rp_min = (VCC - VOL_max) / Iol_max 与 Rp_max = tr_max / (0.8473 × Cbus) 完整公式。"
+        }
+      ]
+    },
+    {
+      "id": "REM-04",
+      "stage": "remediation",
+      "stage_label": "导师定制回炉题",
+      "category": "功率开关",
+      "difficulty": "直觉概念",
+      "title": "【保姆级验收】MOSFET 挑管算温升 + 24V 高边 PMOS 开关通断填空",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "Rds(on)选型",
+        "热阻结温",
+        "高边PMOS驱动"
+      ],
+      "schematic": "highside_pmos_24v",
+      "specs": [
+        {
+          "k": "负载与环境",
+          "v": "直流负载电流 I = 3A，板面环境温度 Ta = 35℃（允许结温 Tj_max = 125℃）"
+        },
+        {
+          "k": "MCU 控制端",
+          "v": "GPIO 输出低 0V / 高 3.3V（IO 最大耐压 3.6V）"
+        },
+        {
+          "k": "候选管 A (NMOS)",
+          "v": "Vgs(th)=2.5V，Rds(on)@10V = 8mΩ，手册未标 3.3V 下 Rds(on)，RθJA = 50℃/W"
+        },
+        {
+          "k": "候选管 B (NMOS)",
+          "v": "Vgs(th)=0.9V，Rds(on)@2.5V = 20mΩ，RθJA = 60℃/W"
+        },
+        {
+          "k": "高边电路参数",
+          "v": "第 (2) 问把上方高边 PMOS 电路的供电换成 24V，R1 = 10kΩ，R2 = 10kΩ，PMOS 最大栅压耐压 |Vgs_max| = 20V"
+        }
+      ],
+      "prompt": "刚把 REM-02 用白话讲透了，咱们趁热换一组数字做一次 5 分钟验收，做对这道题，MOSFET 选型和高边 PMOS 就彻底过关！",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "用 3.3V MCU 低边直驱 3A 负载：选管 A 还是管 B？按公式一步步写出：① 发热功率 P = I²·Rds(on)；② 温升 ΔT = P·RθJA；③ 最终结温 Tj = Ta + ΔT。",
+          "placeholder": "选管__；P = __ W；ΔT = __ ℃；Tj = __ ℃..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "看上方高边 PMOS 电路（假设主电源现在是 24V，R1=10kΩ，R2=10kΩ）：\n• 当 MCU 输出 0V 时：Q2 导通还是断开？Q1 的 G 极电压是多少 V？Vgs 是多少 V？负载有电吗？\n• 当 MCU 输出 3.3V 时：Q2 导通还是断开？Q1 的 G 极电压是多少 V？Vgs 是多少 V？如果不放 R2（直接把 G 极拉到 0V），会出什么事故？",
+          "placeholder": "按两条分别填出 Q2状态、Vg、Vgs 和负载状态..."
+        }
+      ],
+      "hint": "提示：P = 3² × 0.020；第(2)问中 24V 经两颗相等的 10kΩ 电阻分压，中点刚好是 12V！",
+      "mentor_rubric": [
+        "(1) 选管 B（因为管 A 仅标了 @10V，3.3V 推不开；管 B 标了 @2.5V=20mΩ）。P = 3² × 0.020Ω = 0.18W；ΔT = 0.18W × 60℃/W = 10.8℃；Tj = 35 + 10.8 = 45.8℃（非常安全）。",
+        "(2) MCU=0V：Q2 断开 → R1 把 Q1 的 G 拉到 24V → Vgs = 24V - 24V = 0V → Q1 关断、负载没电。MCU=3.3V：Q2 导通接地 → R1/R2 等值分压使 G = 12V → Vgs = 12V - 24V = -12V → Q1 彻底导通、负载得 24V！如果不放 R2 直接拉到 0V，Vgs = -24V，超过 PMOS 最大栅压 ±20V 会直接击穿栅极氧化层烧毁 PMOS！"
+      ],
+      "created_at": "2026-12-15 14:51:47",
+      "concept_id": "C0-MOS",
+      "sources": [
+        {
+          "org": "Alpha & Omega",
+          "doc_id": "AO3400A / AO3401A Datasheet",
+          "title": "常用 30V 逻辑电平 NMOS / PMOS 真实数据手册",
+          "note": "展示 Vgs(th)@250uA 与 Rds(on)@2.5V/4.5V/10V 的区别，以及 ±12V/±20V 最大 Vgs 栅氧耐压红线。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA462",
+          "title": "Semiconductor and IC Package Thermal Metrics",
+          "note": "官方定义结到环境热阻 RθJA 及稳态结温核算公式 Tj = Ta + P × RθJA。"
+        }
+      ]
+    },
+    {
+      "id": "W1P-01",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · Day 2 电感巩固",
+      "category": "被动器件",
+      "difficulty": "直觉概念",
+      "concept_id": "C1-IND",
+      "title": "【Day 2 巩固 1】分清 Irms 与 Isat：从 3 颗功率电感里挑出不炸管的",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "电感选型",
+        "Isat饱和电流",
+        "Irms温升电流"
+      ],
+      "schematic": "inductor_sat",
+      "specs": [
+        {
+          "k": "Buck 电源工况",
+          "v": "满载平均输出电流 Iout = 4.0A，电感电流纹波 ΔIL = 1.2A（峰峰值）"
+        },
+        {
+          "k": "峰值电流公式",
+          "v": "Ipeak = Iout + ΔIL / 2（平均电流加上一半纹波）"
+        },
+        {
+          "k": "候选电感 1",
+          "v": "Irms = 5.0A，Isat = 4.2A"
+        },
+        {
+          "k": "候选电感 2",
+          "v": "Irms = 3.2A，Isat = 6.5A"
+        },
+        {
+          "k": "候选电感 3",
+          "v": "Irms = 5.0A，Isat = 6.5A"
+        }
+      ],
+      "prompt": "建议先点右上角看 1 分钟「电感白话速懂卡」，再用最直白的思路完成下面两问：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "先算出这路电源的电感峰值电流 Ipeak 是多少 A？如果按工程铁律给 Isat 留 30% 余量（Isat ≥ 1.3 × Ipeak），Isat 至少需要多少 A？",
+          "placeholder": "代入 Ipeak = 4.0 + 1.2 / 2 算出来，再乘 1.3..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "候选电感 1、2、3 里，哪一颗能安全用？另外两颗如果硬上板，各自会出什么故障（谁会慢慢烫糊？谁会瞬间饱和炸开关管？）",
+          "placeholder": "分别说清 1、2、3 号电感的结果..."
+        }
+      ],
+      "hint": "Irms 管铜线烫不烫（对比平均电流 4.0A）；Isat 管磁芯吸满没（对比峰值电流再留 30% 余量）。",
+      "mentor_rubric": [
+        "(1) Ipeak = 4.0 + 1.2/2 = 4.6A；Isat 至少 ≥ 4.6 × 1.3 ≈ 6.0A。",
+        "(2) 只有候选电感 3 安全！电感 1 的 Isat=4.2A < 4.6A，磁芯吸满饱和变导线，瞬间炸开关管；电感 2 的 Irms=3.2A < 4.0A，磁芯虽然不饱和，但铜线持续通 4A 会严重过热烤糊！"
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        },
+        {
+          "org": "Würth Elektronik / Coilcraft",
+          "doc_id": "Power Inductor Spec Guide",
+          "title": "功率电感饱和电流 Isat (ΔL/L=-30%) 与温升电流 Irms (ΔT=40K) 定义规范",
+          "note": "明确区分磁芯饱和（瞬态炸管）与铜线温升（稳态发热），以及高温下铁氧体 Isat 降额特性。"
+        }
+      ]
+    },
+    {
+      "id": "W1P-02",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · Day 2 电感巩固",
+      "category": "被动器件",
+      "difficulty": "电路排错",
+      "concept_id": "C1-IND",
+      "title": "【Day 2 巩固 2】看波形抓电感饱和 & 高温为什么更容易炸管",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "磁芯饱和",
+        "示波器排错",
+        "高温降额"
+      ],
+      "schematic": "inductor_sat",
+      "specs": [
+        {
+          "k": "实验现场",
+          "v": "81 路功率板某路 Buck 在常温 25℃ 满载工作正常，但放进 75℃ 老化箱烤机 10 分钟后开关管突然烧毁"
+        },
+        {
+          "k": "示波器抓拍",
+          "v": "烧毁前抓到电感电流波形：原本直直上升的三角波顶部，突然猛地向上翘起一个尖勾（像冰球杆）"
+        },
+        {
+          "k": "物理小提示",
+          "v": "铁氧体磁芯温度越高，磁芯能容纳的磁通上限（Isat）会下降约 15%~25%"
+        }
+      ],
+      "prompt": "这是一道大厂电源研发极其真实的实验室排错题，用你自己的大白话回答：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "示波器看到电流顶部翘成「冰球杆尖勾」，说明电感发生了什么现象？此时电感量 L 变大了还是几乎变成 0 了？为什么电流会猛往上蹿？",
+          "placeholder": "用海绵吸水 + 挡不住电流的大白话解释就行..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "为什么常温 25℃ 没事，进 75℃ 高温箱 10 分钟后才炸管？画 81 路功率板时怎么从根源避免？",
+          "placeholder": "结合高温下 Isat 缩水解释原因和改法..."
+        }
+      ],
+      "hint": "结合公式 di/dt = V / L：L 掉到接近 0 时，电流爬升速度会变成什么样？",
+      "mentor_rubric": [
+        "(1) 说明电感进入了深度磁饱和！磁芯彻底吸满后电感量 L 断崖暴跌接近 0（退化成导线），挡不住电流（di/dt = V/L 飙升），电流瞬间蹿高形成冰球杆尖峰并炸穿开关管。",
+        "(2) 因为常温下 Isat 刚好卡在临界点勉强没饱和；进 75℃ 高温箱后磁芯 Isat 缩水了 15%~25%，跌破了 Ipeak 瞬间触发饱和炸管！根治：选电感时按高温下的 Isat 留 ≥30% 余量，并做好散热。"
+      ],
+      "sources": [
+        {
+          "org": "Würth Elektronik / Coilcraft",
+          "doc_id": "Power Inductor Spec Guide",
+          "title": "功率电感饱和电流 Isat (ΔL/L=-30%) 与温升电流 Irms (ΔT=40K) 定义规范",
+          "note": "明确区分磁芯饱和（瞬态炸管）与铜线温升（稳态发热），以及高温下铁氧体 Isat 降额特性。"
+        },
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "同步/异步 Buck 占空比、电感感值、纹波电流 ΔIL、峰值电流 Ipeak 与输出电容计算权威公式出处。"
+        }
+      ]
+    },
+    {
+      "id": "W1P-03",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · Day 3 磁珠与地巩固",
+      "category": "被动器件",
+      "difficulty": "直觉概念",
+      "concept_id": "C1-FB",
+      "title": "【Day 3 巩固 1】3 个真实电路位置：分别挑磁珠、电感还是 0Ω 电阻？",
+      "estimated_min": 4,
+      "project_links": [
+        "Zynq-7020核心板",
+        "81路电源功率板"
+      ],
+      "tags": [
+        "磁珠选型",
+        "电感vs磁珠",
+        "0Ω电阻"
+      ],
+      "schematic": "ferrite_bead_curve",
+      "specs": [
+        {
+          "k": "位置 A",
+          "v": "Zynq 内部模拟锁相环（PLL）和 ADC 供电，电压 1.8V，电流只有 20mA，非常怕高频电源杂波"
+        },
+        {
+          "k": "位置 B",
+          "v": "81 路功率板 12V→5V / 3A Buck 降压电路里的主储能元件"
+        },
+        {
+          "k": "位置 C",
+          "v": "Zynq 1.0V / 2A 核心大电流供电路径上，你想预留一个方便断开测短路、又不希望产生压降的调试点"
+        }
+      ],
+      "prompt": "先看 1 分钟「磁珠 vs 电感白话速懂卡」，然后像真正的硬件研发一样做器件决策：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "位置 A、B、C 分别应该放什么器件（从【磁珠 / 功率电感 / 0Ω电阻】里选），并用 1 句大白话说出理由。",
+          "placeholder": "位置A选__，因为__；位置B选__，因为__；位置C选__，因为__..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "用一句话对比：在位置 A 滤除 100MHz 高频杂波时，磁珠和普通电感处理噪声的「核心手法」有什么不同？",
+          "placeholder": "谁把噪声吃掉变微热？谁只反弹容易共振？"
+        }
+      ],
+      "hint": "记住：磁珠 = 吸音棉（高频变电阻吃噪声），只给几十 mA 小电流怕吵电路用；大电流怕压降选 0Ω 或直接铜皮。",
+      "mentor_rubric": [
+        "(1) A 选磁珠（20mA 电流很小压降忽略不计，高频吃掉杂波不谐振）；B 选功率电感（Buck 靠电感储能转换电压）；C 选 0Ω 电阻（几乎零压降、方便拆下来断开分段查短路）。",
+        "(2) 磁珠在高频变成纯电阻，把噪声能量吃掉转成微弱热量（阻尼好不谐振）；普通电感只靠感抗挡/反射不耗能，容易跟旁路电容组成 LC 谐振反而放大噪声。"
+      ],
+      "sources": [
+        {
+          "org": "Analog Devices (ADI)",
+          "doc_id": "AN-1368",
+          "title": "Ferrite Bead Demystified",
+          "note": "权威解析磁珠 Z/R/X 频率曲线（高频纯阻耗能）、直流偏置饱和衰减及避免 LC 谐振放大原则。"
+        },
+        {
+          "org": "Murata (村田)",
+          "doc_id": "BLM18PG601SN1 Datasheet",
+          "title": "片式铁氧体磁珠 (600Ω@100MHz, DCR≤0.3Ω) 典型规格书",
+          "note": "展示磁珠在低频呈低阻、100MHz 呈高阻纯电阻特性的实测曲线与直流额定电流限制。"
+        }
+      ]
+    },
+    {
+      "id": "W1P-04",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · Day 3 磁珠与地巩固",
+      "category": "被动器件",
+      "difficulty": "电路排错",
+      "concept_id": "C1-FB",
+      "title": "【Day 3 巩固 2】给 Zynq 原理图抓错：两处错用磁珠的致命坑",
+      "estimated_min": 4,
+      "project_links": [
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "磁珠DCR压降",
+        "地平面回流",
+        "EMI避坑"
+      ],
+      "schematic": "ferrite_bead_curve",
+      "specs": [
+        {
+          "k": "错误设计 1",
+          "v": "在 Zynq 1.0V 核电（负载电流 2A）主干道上，串联了一颗 DCR = 0.3Ω、600Ω@100MHz 的磁珠"
+        },
+        {
+          "k": "错误设计 2",
+          "v": "把 6 层板的地平面一刀切成 DGND 和 AGND，并在两块地之间只用一颗磁珠连起来，但有高速信号跨过缝隙"
+        }
+      ],
+      "prompt": "新手画板最容易踩的两个磁珠大坑，请用算术 + 白话指出它们会惹出什么祸：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "错误设计 1 中，2A 电流流过 DCR = 0.3Ω 的磁珠，磁珠自己会吃掉多少 V 压降？最后送到 Zynq 芯片脚上的核电压还剩多少 V？能启动吗？",
+          "placeholder": "直接用欧姆定律 V = I × R 算压降..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "错误设计 2 中，如果不用磁珠，直接把两块地连成一整张完整地平面，会不会导致电源正负极短路？在两块地之间串磁珠真正的危害是什么？",
+          "placeholder": "先判断会不会短路，再说清高频回流电流被磁珠挡住后会发生什么..."
+        }
+      ],
+      "hint": "AGND 和 DGND 都是 0V 参考地，不是正极和负极！磁珠在高频下相当于几百欧的大路障。",
+      "mentor_rubric": [
+        "(1) 压降 = 2A × 0.3Ω = 0.6V！送到 Zynq 引脚上的核电只剩 1.0V - 0.6V = 0.4V，芯片根本启动不了（且磁珠会过流饱和烧毁）！",
+        "(2) 绝不会正负短路！AGND 和 DGND 本来都是 0V 参考地。在两地之间串磁珠，等于给高频回流电流放了一堵几百欧的路障，回流被迫绕大圈并在两地间产生高频压差（地弹），整块板变成强辐射天线导致 EMI 崩盘。"
+      ],
+      "sources": [
+        {
+          "org": "Analog Devices (ADI)",
+          "doc_id": "AN-1368",
+          "title": "Ferrite Bead Demystified",
+          "note": "权威解析磁珠 Z/R/X 频率曲线（高频纯阻耗能）、直流偏置饱和衰减及避免 LC 谐振放大原则。"
+        },
+        {
+          "org": "Henry W. Ott",
+          "doc_id": "EMC Engineering Ch.16",
+          "title": "《电磁兼容工程》—— 混合信号 PCB 分区布局与完整统一地平面原则",
+          "note": "工业界经典规范：严禁在高速信号参考地平面之间乱切缝隙或串联磁珠阻断高频回流。"
+        }
+      ]
+    },
+    {
+      "id": "W1P-05",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · Day 4 电阻与开尔文巩固",
+      "category": "被动器件",
+      "difficulty": "定量计算",
+      "concept_id": "C1-RES",
+      "title": "【Day 4 巩固 1】240V 高压检测分压：按功率 + 耐压挑对封装方案",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "贴片电阻耐压",
+        "高压串联分压"
+      ],
+      "schematic": "hv_resistor_series",
+      "specs": [
+        {
+          "k": "高压场景",
+          "v": "检测 240V 直流母线电压，上分压总阻值需要约 1MΩ（电流极小，总功耗仅 0.058W）"
+        },
+        {
+          "k": "常见贴片耐压",
+          "v": "0402 ≈ 50V，0603 ≈ 75V，0805 ≈ 150V，1206 ≈ 200V"
+        },
+        {
+          "k": "工程安全要求",
+          "v": "每颗电阻实际承受的直流电压，必须 ≤ 该封装耐压上限的 60%（留足安全余量）"
+        }
+      ],
+      "prompt": "先背熟白话卡里那 4 个封装耐压数，再做这道高压选型实战题：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "只放 1 颗 1206 封装的 1MΩ 电阻扛 240V 行不行？为什么？",
+          "placeholder": "对比 240V 和 1206 的 200V 耐压上限..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "如果全部用 1206 封装电阻串联来凑约 1MΩ，为了满足“每颗实扛电压 ≤ 120V（200V 的 60%）”，至少需要串联几颗？每颗选多大阻值（大概值即可）？",
+          "placeholder": "算一下 240V ÷ 120V 需要至少几颗，工程多留余量放几颗更好..."
+        }
+      ],
+      "hint": "2 颗等值电阻串联时，每颗刚好平分一半电压（120V）；放 3 颗则每颗只扛 80V，更安全！",
+      "mentor_rubric": [
+        "(1) 不行！虽然功耗 0.058W 远小于 1206 的 0.25W 额定功率，但 240V 超过了单颗 1206 仅 200V 的最大工作电压，会直接高压拉弧击穿。",
+        "(2) 至少串联 2 颗（240V / 2 = 120V，刚好卡在 60% 红线，每颗约 510kΩ）；工程上串联 3 颗（每颗 330kΩ，每颗只扛 80V，安全余量更足）最稳妥！"
+      ],
+      "sources": [
+        {
+          "org": "Yageo (国巨)",
+          "doc_id": "RC Series Datasheet",
+          "title": "通用厚膜贴片电阻规格书 (RC0402 / RC0603 / RC0805 / RC1206)",
+          "note": "实锤官方最大工作电压红线：0402=50V、0603=75V、0805=150V、1206=200V。"
+        }
+      ]
+    },
+    {
+      "id": "W1P-06",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · Day 4 电阻与开尔文巩固",
+      "category": "被动器件",
+      "difficulty": "定量计算",
+      "concept_id": "C1-RES",
+      "title": "【Day 4 巩固 2】算一算铜皮电阻毁掉多少精度 & 怎么画开尔文走线",
+      "estimated_min": 4,
+      "project_links": [
+        "81路电源功率板"
+      ],
+      "tags": [
+        "开尔文连接",
+        "电流采样误差",
+        "PCB画法"
+      ],
+      "schematic": "kelvin_sense",
+      "specs": [
+        {
+          "k": "采样电路",
+          "v": "用 1 颗 Rs = 10mΩ 电阻采样 5A 大电流（理想压降应该是 5A × 10mΩ = 50mV）"
+        },
+        {
+          "k": "错误画法后果",
+          "v": "画 PCB 时从离焊盘稍远的功率铜皮引出了采样线，额外混进了 3mΩ 的铜皮+焊锡寄生电阻"
+        }
+      ],
+      "prompt": "用一道小学算术题，彻底记住为什么毫欧采样电阻一定要画开尔文连接：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "在错误画法下，混进了 3mΩ 铜皮电阻后，5A 电流下运放实际量到的电压是多少 mV？相比理想的 50mV，测量误差凭空大了百分之多少？",
+          "placeholder": "总电阻 = 10mΩ + 3mΩ = 13mΩ，再算电压和误差百分比..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "用 2 句大白话描述：正确画「四线开尔文连接」时，功率大铜皮和两根细采样线各自应该接在采样电阻焊盘的什么位置？",
+          "placeholder": "外侧接什么？焊盘内侧正中心引出什么？"
+        }
+      ],
+      "hint": "误差百分比 = (实际测得 - 理想值) / 理想值 × 100%。",
+      "mentor_rubric": [
+        "(1) 总电阻 = 13mΩ → 实际量到 5A × 13mΩ = 65mV！误差 = (65 - 50) / 50 = +30%（而且铜皮发热阻值还会继续飘，电流越测越不准！）。",
+        "(2) 功率大电流铜皮从采样电阻左右焊盘的【外侧】进出；两根细差分采样线必须从左右焊盘的【内侧正中心】单独引出、紧挨着平行直奔运放输入端（采样线几乎无电流，所以零压降）。"
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SBOA170",
+          "title": "Integrating the Current Sensing Resistor (四线开尔文连接布局指南)",
+          "note": "官方给出 2512 毫欧采样电阻 PCB 铜皮焊盘俯视图，明确规定差分取样线从焊盘内侧正中引出。"
+        }
+      ]
+    },
+    {
+      "id": "W1-PASS-01",
+      "stage": "week1_drill",
+      "stage_label": "第 1 周 · 收官通关快测",
+      "category": "被动器件",
+      "difficulty": "综合验收",
+      "concept_id": "C1-IND",
+      "title": "【第 1 周通关快测】3 分钟复验今日 3 个易错小坑（全对点亮电感/磁珠双绿灯！）",
+      "estimated_min": 5,
+      "project_links": [
+        "81路电源功率板",
+        "Zynq-7020核心板"
+      ],
+      "tags": [
+        "高温Isat降额",
+        "磁珠阻尼vs电感谐振",
+        "高压电阻单位"
+      ],
+      "schematic": "inductor_sat",
+      "specs": [
+        {
+          "k": "关卡 1（功率电感）",
+          "v": "81 路功率板密闭机箱内板温可达 85℃，某路 Buck 满载峰值电流 Ipeak = 4.5A"
+        },
+        {
+          "k": "关卡 2（磁珠 vs 电感）",
+          "v": "Zynq-7020 的 1.8V / 25mA 模拟 PLL 电源需要滤除 100MHz 开关高频杂波，旁边已有 0.1uF 去耦电容"
+        },
+        {
+          "k": "关卡 3（高压电阻）",
+          "v": "300V 直流母线分压检测，需要总阻值约 1.5MΩ，全部使用 1206 封装（单颗最大耐压 200V），要求每颗实扛电压 ≤ 120V"
+        }
+      ],
+      "prompt": "把今天 6 题里暴露出的最后 3 个小坑合成 1 道 3 分钟快测！全部答准，立刻点亮「功率电感」和「磁珠回流」两盏绿灯：",
+      "parts": [
+        {
+          "id": "p1",
+          "label": "(1)",
+          "prompt": "【复验高温 Isat】板子从 25℃ 升到 85℃ 时，铁氧体功率电感的饱和电流上限 Isat 是升高了还是下降了？选型和 PCB 散热时怎么从根源避免高温炸管？",
+          "placeholder": "写清 Isat 升降方向 + 选型余量 + 散热注意点..."
+        },
+        {
+          "id": "p2",
+          "label": "(2)",
+          "prompt": "【复验磁珠 vs 普通电感】给 1.8V/25mA 模拟 PLL 滤除 100MHz 杂波时，为什么优先选磁珠而不是普通电感？（用大白话对比它们处理高频噪声的不同后果）",
+          "placeholder": "谁把噪声吃掉变微热？谁只反弹容易和电容发生什么？"
+        },
+        {
+          "id": "p3",
+          "label": "(3)",
+          "prompt": "【复验高压串联与单位】300V 母线用 1206 电阻串联凑 1.5MΩ，要求每颗实扛 ≤ 120V，至少需要串联几颗？每颗阻值选多少（务必核对好单位 Ω / kΩ / MΩ！）？",
+          "placeholder": "算一下 300 ÷ 120 向上取整需要几颗，再把 1.5MΩ 均分..."
+        }
+      ],
+      "hint": "提醒：高温海绵会缩水；磁珠是吸音棉、电感是硬瓷砖墙；1.5MΩ = 1500kΩ，均分时千万别丢了字母 k！",
+      "mentor_rubric": [
+        "(1) 温度升高时，铁氧体磁芯的饱和电流 Isat 会【下降】（缩水 15%~25%）；根源防炸：按高温降额后的 Isat 留足 ≥ 30% 余量（如常温选 ≥ 6.5~7A），且给开关管和电感本身都做好散热。",
+        "(2) 磁珠在 100MHz 呈纯电阻占主导，像吸音海绵把高频噪声直接吃掉转成微弱热量（阻尼好）；普通电感不消耗能量只靠感抗反弹噪声，容易和旁路电容形成 LC 谐振（回声共振）反而放大某个频率的噪声。",
+        "(3) 300V ÷ 120V = 2.5 → 向上取整至少串联 3 颗 1206（每颗扛 100V ≤ 120V）；1.5MΩ = 1500kΩ，均分 3 颗即每颗 500kΩ（常用标称 510kΩ）！"
+      ],
+      "sources": [
+        {
+          "org": "Texas Instruments",
+          "doc_id": "SLVA477B",
+          "title": "Basic Calculation of a Buck Converter's Power Stage",
+          "note": "Buck 峰值电流 Ipeak 与电感选型余量标准计算依据。"
+        },
+        {
+          "org": "Würth Elektronik / Coilcraft",
+          "doc_id": "Power Inductor Spec Guide",
+          "title": "功率电感饱和电流 Isat 高温降额特性规范",
+          "note": "阐明铁氧体磁芯温度升高时饱和磁通密度 Bs 与 Isat 显著下降的物理规律。"
+        },
+        {
+          "org": "Analog Devices (ADI)",
+          "doc_id": "AN-1368",
+          "title": "Ferrite Bead Demystified",
+          "note": "对比磁珠高频电阻阻尼吸能与普通电感无阻尼 LC 谐振峰放大风险。"
+        },
+        {
+          "org": "Yageo (国巨)",
+          "doc_id": "RC Series Datasheet",
+          "title": "通用厚膜贴片电阻规格书 (RC1206 耐压 200V)",
+          "note": "1206 单颗最大工作电压 200V，300V 高压须多颗串联平分电压。"
+        }
+      ],
+      "created_at": "2026-12-16 15:22:32"
+    }
+  ]
+}
