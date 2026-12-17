@@ -1,0 +1,18 @@
+# Local secrets & user API keys (NEVER commit)
+data/ai_config.json
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Atomic write temp files & note soft-delete trash
+*.tmp
+notes/.trash/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

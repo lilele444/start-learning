@@ -11,9 +11,13 @@ from __future__ import annotations
 import json
 import math
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any, Iterator
 
 LLM_PRESETS = {
@@ -289,6 +293,94 @@ GLOSSARY: list[dict[str, Any]] = [
         ],
         "concept_id": "",
     },
+    {
+        "keys": ["非阻塞", "<=", "阻塞赋值", "同拍", "延后一拍", "晚一拍"],
+        "title": "Verilog 非阻塞赋值 <= 与「晚一拍」规律",
+        "one_liner": "在 `always @(posedge clk)` 里用 `<=`，所有右边全读「上升沿之前的旧值」，然后同一瞬间一起更新！",
+        "analogy": "就像老师喊「起立交换座位」（时钟上升沿）：大家在喊口令前记住同桌原来的位置，喊完一起换——所以 `sync_n <= meta_n` 永远拿到的是上一拍的 `meta_n`，画波形就是把 `meta_n` 整体右移 1 拍！",
+        "points": [
+            "画时序图口诀：第 k 拍上升沿，所有 `reg` 读第 k-1 拍的值算新值，写进第 k 拍。",
+            "时序逻辑（`always @(posedge clk)`）一律用 `<=`；组合逻辑（`assign` / `always @(*)`）用 `=`。"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["打两拍", "两级同步", "同步和消抖", "消抖", "meta_n", "sync_n"],
+        "title": "两级同步（打两拍）vs 按键消抖的区别",
+        "one_liner": "「打两拍」解决纳秒级亚稳态传播（`meta_n → sync_n`），「消抖计数」解决毫秒级机械弹簧弹跳（`cnt → confirm`），两者缺一不可！",
+        "analogy": "外部按键像没系鞋带乱跑进门的人：先过两道安检门（两级 D 触发器）让他站稳不摔倒（防亚稳态），再观察 20ms 确认他是真要进来不是探头晃一下（消抖）。",
+        "points": [
+            "因为从 0 开始数，连续稳定 `STABLE` 次在第 `STABLE` 次采样前 `cnt` 已是 `STABLE-1`，所以判据写 `cnt == STABLE - 1`。",
+            "确认按下当拍 `down <= 1`、`press <= 1`，下一拍 `different` 变 0 所以 `press` 自动回 0，长按只出 1 拍脉冲！"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["wire", "reg", "组合逻辑", "时序逻辑", "confirm", "assign"],
+        "title": "画时序图怎么区分 wire（组合）和 reg（时序）？",
+        "one_liner": "`reg` 像等红绿灯的汽车（只在时钟上升沿才变一次），`wire` 像直接焊死的电线（输入一变它当拍立刻跟着变）！",
+        "analogy": "在 `key_event` 里：`sync_n` 刚在第 6 拍上升沿翻成 0，接在它后面的 `wire sampled_down = ~sync_n` 和 `different` 不用等第 7 拍，第 6 拍立刻翻成 1；但后面的 `reg cnt` 要等到第 7 拍上升沿才看到新的 `different=1` 并加 1！",
+        "points": [
+            "画每一拍的顺序：先按上一拍旧值算出本拍所有 `reg` 新值 → 再用本拍新的 `reg` 值立刻算出本拍所有 `wire` 值！",
+            "`confirm` 用 `wire` 是为了让 `down`、`press`、`cnt` 在同一拍齐步动作，不晚一拍。"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["状态机", "fsm", "uart", "8n1", "低位先发", "单拍脉冲"],
+        "title": "FPGA 状态机（FSM）与 UART 8N1 帧时序",
+        "one_liner": "状态机靠 `case(state)` 根据当前状态和事件决定下一拍去哪；UART 8N1 永远「空闲1 → 起始0 → D0~D7 低位先发 → 停止1」！",
+        "analogy": "在 `always` 开头先写一句 `valid <= 1'b0;`，只在进入成功分支时补一句 `valid <= 1'b1;`——利用 Verilog「同一块内后写覆盖前写」规则，自动保证脉冲只高 1 拍！",
+        "points": [
+            "发 `8'h96`（二进制 `1001_0110`）时，低位先发依次是 `0, 1, 1, 0, 1, 0, 0, 1`。",
+            "启动发送当拍必须把 `data` 锁存进内部移位寄存器，并置 `busy=1` 屏蔽中途新 `start`。"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["禁止铺铜", "禁铺铜", "铺铜禁区", "碎铜", "孤岛", "天线挖空"],
+        "title": "PCB 铺铜禁区红黑榜（哪些禁顶层？哪些全层挖空？）",
+        "one_liner": "电感、晶振、光耦「禁顶层且底下不走线」；继电器、220V 强电、ESP32/RF 板载天线与网口「全层全挖空」；孤立尖碎铜必削掉！",
+        "analogy": "铜皮就像一张金属锡纸：盖在电感底下会发烫损耗、盖在 Wi-Fi 天线下等于给手机套铁盒屏蔽信号、盖在 220V 强电下等于把火线和地拉近打火花！",
+        "points": [
+            "电感下方顶层禁止铺铜，且顶底层都不要穿走任何敏感信号线。",
+            "板载天线放板边朝外，所有层彻底挖空，距地铜 ≥3mm、距金属壳/喇叭 ≥5mm。"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["3w", "stub", "残桩", "断头", "包地", "伴随地孔", "跨分割", "四层板"],
+        "title": "PCB 高速布线 3W、Stub、伴随地孔与跨分割铁律",
+        "one_liner": "3W 防相邻线串扰、Stub 断头必删防天线反射、高速线换层紧挨补地孔、底层高速总线绝不跨内 2 层电源分割缝！",
+        "analogy": "高速信号像在高速公路飙车，参考地/电源平面是它正下方的地面影子；如果底下电源平面切了缝，影子撞墙绕大圈，整块板秒变强辐射天线！",
+        "points": [
+            "4 层板黄金叠层：Top(信号) / 内1(完整GND) / 内2(电源) / Bottom(信号)，内层设「信号层」铺铜最灵活。",
+            "等长蛇形绕线按 Tab 设 3W 间距，否则相邻折返段互串等于白绕。"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["mark", "光学定位", "梯形", "爬电", "电气距离", "挖槽", "连锡", "泪滴"],
+        "title": "SMT 工艺 Mark 点、安规爬电与焊盘防连锡规范",
+        "one_liner": "4 个 Mark 点必须摆成非对称「梯形」防贴反；220V 强弱电靠「板框开槽」拉长爬电距离；相邻同网焊盘先引出再汇合防连锡！",
+        "analogy": "如果 4 个定位点对称摆四角，板子转 180° 贴片机根本分不出正反；挖防爬电槽就像在高压和低压之间挖一条护城河，电流想沿板面爬过去必须绕远路！",
+        "points": [
+            "粗电源线进细 IC 焊盘前先 ≤ 焊盘宽出盘 10mil 再加粗；布完线统一加 100% 泪滴。",
+            "经验载流：1A ≈ 1mm (40mil)，2A ≈ 2mm (80mil)，大电流优先铜皮填充。"
+        ],
+        "concept_id": "",
+    },
+    {
+        "keys": ["gerber", "光绘", "cpl", "坐标文件", "pickplace", "装配图", "bom", "网表", "三视图", "xy坐标"],
+        "title": "封装三视图（TOP VIEW）与生产加工 5 大文件",
+        "one_liner": "画封装永远认准「TOP VIEW 俯视图 + 逆时针编号 + 中心原点(0,0)」防镜像反封装；打样贴片看清 Gerber / 装配图 / CPL / BOM / 网表！",
+        "analogy": "贴片机是从正上方俯视把芯片贴在板子上的，照着仰视图画等于把芯片肚皮朝上焊，引脚全镜像反掉！",
+        "points": [
+            "CPL 坐标文件常用列（单位 mm）：Designator(位号)、Mid X/Y(中心)、Rotation(角度)、Footprint(封装)、Layer(层)、SMD(贴片)。",
+            "嘉立创急救：拖不动查右侧「图层锁 & 过滤栏」，板子镜像反了按 `F` 翻转回来！"
+        ],
+        "concept_id": "",
+    },
 ]
 
 
@@ -555,10 +647,31 @@ def build_tutor_messages(
 
     cur_qid = (context or {}).get("question_id")
     cur_cid = (context or {}).get("concept_id")
+    cur_fpga = (context or {}).get("fpga_task_id")
+    cur_pcb = (context or {}).get("pcb_drill_id")
     q_map = {q["id"]: q for q in state.get("questions", [])}
     c_map = {c["id"]: c for c in state.get("concepts", [])}
+    f_map = {t["id"]: t for t in state.get("fpga_tasks", [])}
+    p_map = {d["id"]: d for d in state.get("pcb_drills", [])}
 
-    if cur_qid and cur_qid in q_map:
+    if cur_pcb and cur_pcb in p_map:
+        pd = p_map[cur_pcb]
+        ctx_lines.append(f"\n【学生当前正在做的 PCB 审图/绘图规范练习】{pd['id']} · {pd['title']}（来源：{pd.get('pdf_ref', '')}）")
+        ctx_lines.append(f"场景：{pd.get('scenario', '')}")
+        if pd.get("takeaway"):
+            ctx_lines.append(f"核心规范要点：{pd['takeaway']}")
+        if spoiler_free:
+            ctx_lines.append("【防剧透开启】：请用大白话讲解对应的 PCB 工艺/EMC 原理与排查思路，不要一次性剧透全部答案坐标！")
+    elif cur_fpga and cur_fpga in f_map:
+        ft = f_map[cur_fpga]
+        ctx_lines.append(f"\n【学生当前正在画的 FPGA 时序练习】{ft['id']} · {ft['title']}（{ft.get('params_label', '')}，共 {ft.get('cycles', 0)} 拍）")
+        ctx_lines.append(f"练习目标：{ft.get('goal', '')}")
+        ctx_lines.append(f"核心 Verilog 代码：\n```verilog\n{str(ft.get('verilog', ''))[:1600]}\n```")
+        if (context or {}).get("cycle"):
+            ctx_lines.append(f"学生当前正在看：第 {context['cycle']} 个时钟上升沿。")
+        if spoiler_free:
+            ctx_lines.append("【防剧透开启】：请用大白话讲清非阻塞赋值 <=、组合 wire 与时序 reg 的先后关系和推演方法，不要直接把整张 16 拍答案全部吐给学生！")
+    elif cur_qid and cur_qid in q_map:
         q = q_map[cur_qid]
         ctx_lines.append(f"\n【学生当前正在看的题目】{q['id']} · {q['title']}")
         ctx_lines.append(f"题干：{q.get('prompt', '')}")
@@ -717,3 +830,179 @@ def test_llm_connection(cfg: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": f"HTTP {e.code} {hint}"}
     except Exception as e:
         return {"ok": False, "error": _friendly_conn_error(e, url)}
+
+
+def generate_fpga_timing_task(
+    cfg: dict[str, Any],
+    topic_or_code: str,
+    cycles: int = 12,
+) -> dict[str, Any]:
+    """Use the configured OpenAI-compatible LLM to generate a structured FPGA Verilog + timing diagram exercise."""
+    if not is_llm_configured(cfg):
+        raise ValueError("尚未配置在线大模型 API Key，请先在右下角「💬 随时提问 → ⚙️ 设置」配置 DeepSeek / 通义千问等模型，或使用「手动粘贴 Verilog」建题。")
+
+    cycles = max(6, min(20, int(cycles or 12)))
+    sys_prompt = (
+        "你是资深 FPGA / Verilog 教学工程师。请根据用户给的主题或 Verilog 代码，设计一道适合手画时序图理解编程逻辑的练习题。\n"
+        "必须严格只输出合法的 JSON 对象（不要任何多余说明文字或 markdown 外壳），字段结构如下：\n"
+        "{\n"
+        '  "title": "任务标题（含模块名，简洁中文）",\n'
+        '  "module_name": "verilog_module_name",\n'
+        '  "difficulty": "标签（如 边沿检测 / 计数器 / 状态机）",\n'
+        '  "params_label": "参数说明（如 WIDTH = 4）",\n'
+        f'  "cycles": {cycles},\n'
+        '  "goal": "一句话说明画完这道时序图能彻底搞懂什么逻辑",\n'
+        '  "instructions": "简短作图提示（如先推演 reg 再画组合 wire）",\n'
+        '  "verilog": "完整、简洁、可综合的 Verilog-2001 代码（带中文注释，所有输入同步于 posedge clk，异步低有效复位 rst_n）",\n'
+        '  "signals": [\n'
+        '    {"name": "sig_in", "kind": "input", "width": 1, "reset": "0", "values": ["0","1",...], "desc": "信号说明"},\n'
+        '    {"name": "sig_reg", "kind": "reg", "width": 1, "reset": "0", "expected": ["0","1",...], "desc": "信号说明"},\n'
+        '    {"name": "sig_cnt", "kind": "reg", "width": 4, "format": "dec", "reset": "0", "expected": ["0","1",...], "options": ["0","1","2","3"], "desc": "计数器"},\n'
+        '    {"name": "sig_wire", "kind": "wire", "width": 1, "reset": "0", "expected": ["0","0",...], "desc": "组合信号"}\n'
+        "  ],\n"
+        '  "cycle_notes": {"3": "关键拍讲解（key 为 1..cycles 的字符串）"},\n'
+        '  "thinking_questions": [\n'
+        '    {"id": "q1", "prompt": "思考题 1"},\n'
+        '    {"id": "q2", "prompt": "思考题 2"},\n'
+        '    {"id": "q3", "prompt": "思考题 3"}\n'
+        "  ]\n"
+        "}\n"
+        "严格要求：\n"
+        f"1. signals 中不要包含 clk 和 rst_n（画布会自动画 clk 和 R 复位列），总信号数控制在 4~7 个；\n"
+        f"2. 每个 input 信号的 values 数组长度必须严格等于 {cycles}，每个 reg/wire 信号的 expected 数组长度必须严格等于 {cycles}，所有元素均为字符串；\n"
+        "3. Verilog 代码规范：所有 if / else if / else / case 分支必须写完整 begin ... end，每行只写 1 条语句，相关寄存器用清晰互斥嵌套决策树更新（禁止把相关逻辑拆成零散并列 if），计数器位宽充足无溢出；\n"
+        "4. 务必按 Verilog 真实非阻塞赋值 <= 规则（第 k 拍 reg 读第 k-1 拍旧值更新，第 k 拍组合 wire 立即用第 k 拍新 reg 值计算）仔细逐拍核对 expected 数组，绝不出错！"
+    )
+
+    base_url = cfg["base_url"].rstrip("/")
+    url = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if (cfg.get("api_key") or "").strip():
+        headers["Authorization"] = f"Bearer {cfg['api_key'].strip()}"
+
+    body = json.dumps(
+        {
+            "model": cfg["model"].strip(),
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": f"请为以下内容生成 {cycles} 拍的 FPGA Verilog 代码与交互式时序练习题：\n\n{topic_or_code}"},
+            ],
+            "temperature": 0.2,
+            "stream": False,
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    opener = _build_opener(cfg)
+    try:
+        with opener.open(req, timeout=60) as resp:
+            raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+            content = raw.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+    except urllib.error.HTTPError as e:
+        err_txt = ""
+        try:
+            err_txt = e.read().decode("utf-8", errors="replace")[:200]
+        except Exception:
+            pass
+        raise RuntimeError(f"AI 接口返回 HTTP {e.code}：{err_txt}")
+    except Exception as e:
+        raise RuntimeError(_friendly_conn_error(e, url))
+
+    # Extract JSON payload cleanly even if wrapped in markdown code fence
+    cleaned = content
+    m_fence = re.search(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", content)
+    if m_fence:
+        cleaned = m_fence.group(1)
+    else:
+        first_brace = content.find("{")
+        last_brace = content.rfind("}")
+        if first_brace != -1 and last_brace > first_brace:
+            cleaned = content[first_brace : last_brace + 1]
+
+    try:
+        task = json.loads(cleaned)
+    except Exception as exc:
+        raise ValueError(f"AI 返回内容不是合法 JSON，请重试（{exc}）")
+
+    # Normalize and validate lengths
+    signals = task.get("signals") or []
+    if not isinstance(signals, list) or len(signals) < 2:
+        raise ValueError("AI 生成的信号列表不完整，请重试")
+
+    norm_signals = []
+    for s in signals:
+        sname = str(s.get("name") or "").strip()
+        if not sname or sname.lower() in ("clk", "sys_clk", "rst_n", "reset_n"):
+            continue
+        kind = str(s.get("kind") or "reg").lower()
+        if kind not in ("input", "reg", "wire"):
+            kind = "reg"
+        width = int(s.get("width") or 1)
+        reset_val = str(s.get("reset", "0"))
+        entry: dict[str, Any] = {
+            "name": sname,
+            "kind": kind,
+            "width": width,
+            "reset": reset_val,
+            "desc": str(s.get("desc") or ""),
+        }
+        if s.get("format"):
+            entry["format"] = str(s["format"])
+        if isinstance(s.get("options"), list) and s["options"]:
+            entry["options"] = [str(x) for x in s["options"]]
+
+        arr_key = "values" if kind == "input" else "expected"
+        raw_arr = s.get(arr_key) or s.get("values") or s.get("expected") or []
+        arr = [str(x) for x in raw_arr]
+        if len(arr) < cycles:
+            pad = arr[-1] if arr else reset_val
+            arr.extend([pad] * (cycles - len(arr)))
+        elif len(arr) > cycles:
+            arr = arr[:cycles]
+        entry[arr_key] = arr
+        norm_signals.append(entry)
+
+    if len(norm_signals) < 2:
+        raise ValueError("AI 生成的有效非时钟信号不足，请换个描述重试")
+
+    tqs = []
+    for idx, q in enumerate(task.get("thinking_questions") or [], start=1):
+        if isinstance(q, str) and q.strip():
+            tqs.append({"id": f"q{idx}", "prompt": q.strip()})
+        elif isinstance(q, dict) and str(q.get("prompt") or "").strip():
+            tqs.append({"id": str(q.get("id") or f"q{idx}"), "prompt": str(q["prompt"]).strip()})
+
+    verilog_code = str(task.get("verilog") or "").strip()
+    verified_by = ""
+    vlog_bin = shutil.which("vlog")
+    if vlog_bin and verilog_code:
+        tmp_dir = Path(tempfile.mkdtemp(prefix="hwlab_vlog_"))
+        try:
+            vlib_bin = shutil.which("vlib")
+            if vlib_bin:
+                subprocess.run([vlib_bin, "work"], cwd=str(tmp_dir), capture_output=True, timeout=8, check=False)
+            rtl_file = tmp_dir / "gen_rtl.v"
+            rtl_file.write_text(verilog_code + "\n", encoding="utf-8")
+            chk = subprocess.run([vlog_bin, "-quiet", "gen_rtl.v"], cwd=str(tmp_dir), capture_output=True, text=True, timeout=12, check=False)
+            if chk.returncode != 0:
+                err_tail = ((chk.stdout or "") + "\n" + (chk.stderr or "")).strip()[:260]
+                raise ValueError(f"AI 生成的 Verilog 代码未通过 ModelSim 语法编译，已自动拦截（请重试生成）：{err_tail}")
+            verified_by = "ModelSim vlog 语法通过"
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    return {
+        "title": str(task.get("title") or "AI 生成时序练习").strip(),
+        "module_name": str(task.get("module_name") or "custom_rtl").strip(),
+        "difficulty": str(task.get("difficulty") or "AI 定制").strip(),
+        "params_label": str(task.get("params_label") or f"{cycles} 拍").strip(),
+        "verified_by": verified_by,
+        "cycles": cycles,
+        "goal": str(task.get("goal") or "通过手画时序图理解该 Verilog 模块的逐拍行为。").strip(),
+        "instructions": str(task.get("instructions") or "先推演每个 REG 上升沿后的值，再立刻画出组合 WIRE 信号。").strip(),
+        "verilog": verilog_code,
+        "signals": norm_signals,
+        "cycle_notes": {str(k): str(v) for k, v in (task.get("cycle_notes") or {}).items()},
+        "thinking_questions": tqs,
+        "source": "ai_generated",
+    }

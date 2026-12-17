@@ -38,6 +38,10 @@ DATA_FILES = {
     "concepts": DATA_DIR / "concepts.json",
     "study_plan": DATA_DIR / "study_plan.json",
     "qa_history": DATA_DIR / "qa_history.json",
+    "fpga_tasks": DATA_DIR / "fpga_tasks.json",
+    "fpga_submissions": DATA_DIR / "fpga_submissions.json",
+    "pcb_drills": DATA_DIR / "pcb_drills.json",
+    "pcb_progress": DATA_DIR / "pcb_progress.json",
 }
 AI_CONFIG_FILE = DATA_DIR / "ai_config.json"
 LATEST_AI_MD = DATA_DIR / "latest_for_ai.md"
@@ -101,6 +105,10 @@ def ensure_data_files() -> None:
         "concepts": {"concepts": []},
         "study_plan": {"current_week": "week1", "current_day_id": "w1_day2", "weeks": []},
         "qa_history": {"next_msg_id": 1, "messages": []},
+        "fpga_tasks": {"version": 1, "default_task_id": "FPGA-02", "tasks": []},
+        "fpga_submissions": {"next_submission_id": 1, "drafts": {}, "submissions": [], "reviews": []},
+        "pcb_drills": {"version": 1, "drills": [], "reference_cards": [], "checklist": []},
+        "pcb_progress": {"attempts": {}, "checklist_done": {}, "submissions": [], "reviews": [], "next_sub_id": 1},
     }
     for key, default_val in defaults.items():
         if not DATA_FILES[key].exists():
@@ -199,6 +207,61 @@ def regenerate_ai_summary() -> None:
                 lines.append(f"- **[{m.get('id')}]**（{m.get('created_at', '')} | 关联：{ctx_ref}）：{m.get('content', '')}")
             lines.append("")
 
+        fpga_t = read_json(DATA_FILES["fpga_tasks"], {"tasks": []})
+        fpga_s = read_json(DATA_FILES["fpga_submissions"], {"submissions": [], "reviews": []})
+        f_reviewed = {r.get("submission_id") for r in fpga_s.get("reviews", [])}
+        f_pending = [s for s in fpga_s.get("submissions", []) if s.get("status") == "pending_review" and s.get("id") not in f_reviewed]
+        if f_pending:
+            ft_map = {t["id"]: t for t in fpga_t.get("tasks", [])}
+            lines.append("## 待评改 FPGA 时序图作答")
+            lines.append("")
+            for sub in f_pending:
+                tid = sub.get("task_id", "")
+                ft = ft_map.get(tid, {})
+                cycles = int(ft.get("cycles") or 0)
+                score_info = sub.get("auto_grade") or {}
+                lines.append(f"### [{sub['id']}] {tid} · {ft.get('title', tid)}")
+                lines.append(f"- 提交时间：{sub.get('submitted_at', '')} | 自检匹配：{score_info.get('correct', 0)}/{score_info.get('total', 0)} 拍（{score_info.get('pct', '-')}%）")
+                if cycles > 0 and ft.get("signals"):
+                    hdr = "| 信号 (类型) | R | " + " | ".join(str(i + 1) for i in range(cycles)) + " |"
+                    sep = "| :--- | :---: | " + " | ".join(":---:" for _ in range(cycles)) + " |"
+                    lines.append("")
+                    lines.append(hdr)
+                    lines.append(sep)
+                    drawn = sub.get("waveforms") or {}
+                    for sig in ft["signals"]:
+                        sn = sig["name"]
+                        kind = sig.get("kind", "reg")
+                        vals = sig.get("values", []) if kind == "input" else drawn.get(sn, [])
+                        cells = [str(vals[i]) if i < len(vals) and str(vals[i]) != "" else "·" for i in range(cycles)]
+                        lines.append(f"| `{sn}` ({kind}) | {sig.get('reset', '')} | " + " | ".join(cells) + " |")
+                    lines.append("")
+                t_ans = sub.get("thinking_answers") or {}
+                if ft.get("thinking_questions"):
+                    lines.append("**思考题作答：**")
+                    for tq in ft["thinking_questions"]:
+                        qid = tq["id"]
+                        ans = (t_ans.get(qid) or "").strip() or "（未填写）"
+                        lines.append(f"- **{qid}**（{tq.get('prompt', '')}）：{ans}")
+                    lines.append("")
+
+        pcb_d = read_json(DATA_FILES["pcb_drills"], {"drills": []})
+        pcb_p = read_json(DATA_FILES["pcb_progress"], {"submissions": [], "reviews": []})
+        p_reviewed = {r.get("submission_id") for r in pcb_p.get("reviews", [])}
+        p_pending = [s for s in pcb_p.get("submissions", []) if s.get("status") == "pending_review" and s.get("id") not in p_reviewed]
+        if p_pending:
+            pd_map = {d["id"]: d for d in pcb_d.get("drills", [])}
+            lines.append("## 待评改 PCB 审图笔记提交")
+            lines.append("")
+            for sub in p_pending:
+                did = sub.get("drill_id", "")
+                dd = pd_map.get(did, {})
+                lines.append(f"### [{sub['id']}] {did} · {dd.get('title', did)}")
+                lines.append(f"- 提交时间：{sub.get('submitted_at', '')} | 得分：{sub.get('score', '-')}%")
+                if sub.get("note"):
+                    lines.append(f"- **学生审图心得/疑问**：{sub['note']}")
+                lines.append("")
+
         LATEST_AI_MD.write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -233,6 +296,10 @@ def build_full_state() -> dict[str, Any]:
         c_data = read_json(DATA_FILES["concepts"], {"concepts": []})
         plan_data = read_json(DATA_FILES["study_plan"], {"weeks": []})
         qa_data = read_json(DATA_FILES["qa_history"], {"messages": []})
+        fpga_t_data = read_json(DATA_FILES["fpga_tasks"], {"default_task_id": "FPGA-02", "tasks": []})
+        fpga_s_data = read_json(DATA_FILES["fpga_submissions"], {"drafts": {}, "submissions": [], "reviews": []})
+        pcb_d_data = read_json(DATA_FILES["pcb_drills"], {"drills": [], "reference_cards": [], "checklist": []})
+        pcb_p_data = read_json(DATA_FILES["pcb_progress"], {"attempts": {}, "checklist_done": {}, "submissions": [], "reviews": []})
 
         notes_list: list[dict[str, Any]] = []
         if NOTES_DIR.exists():
@@ -279,6 +346,16 @@ def build_full_state() -> dict[str, Any]:
             "notes": notes_list,
             "qa_messages": qa_data.get("messages", []),
             "qa_config": get_public_ai_config(),
+            "fpga_default_task_id": fpga_t_data.get("default_task_id", "FPGA-02"),
+            "fpga_tasks": fpga_t_data.get("tasks", []),
+            "fpga_drafts": fpga_s_data.get("drafts", {}),
+            "fpga_submissions": fpga_s_data.get("submissions", []),
+            "fpga_reviews": fpga_s_data.get("reviews", []),
+            "pcb_source_doc": pcb_d_data.get("source_doc", ""),
+            "pcb_drills": pcb_d_data.get("drills", []),
+            "pcb_cards": pcb_d_data.get("reference_cards", []),
+            "pcb_checklist": pcb_d_data.get("checklist", []),
+            "pcb_progress": pcb_p_data,
         }
 
 
@@ -605,6 +682,56 @@ def handle_mentor_apply(payload: dict[str, Any]) -> dict[str, Any]:
                 next_mid += 1
             qa_data["next_msg_id"] = next_mid
             write_json(DATA_FILES["qa_history"], qa_data)
+
+        # 6. Optional FPGA timing reviews and new mentor-verified FPGA tasks
+        fpga_reviews = payload.get("fpga_reviews", [])
+        new_fpga_tasks = payload.get("new_fpga_tasks", [])
+        if fpga_reviews or new_fpga_tasks:
+            ft_data = read_json(DATA_FILES["fpga_tasks"], {"version": 1, "default_task_id": "FPGA-02", "tasks": []})
+            fs_data = read_json(DATA_FILES["fpga_submissions"], {"next_submission_id": 1, "drafts": {}, "submissions": [], "reviews": []})
+            fsub_map = {s["id"]: s for s in fs_data.get("submissions", [])}
+            for frev in fpga_reviews:
+                fsid = frev.get("submission_id")
+                if not fsid:
+                    continue
+                frev.setdefault("reviewed_at", now_iso())
+                idx = next((i for i, r in enumerate(fs_data.get("reviews", [])) if r.get("submission_id") == fsid), None)
+                if idx is not None:
+                    fs_data["reviews"][idx] = frev
+                else:
+                    fs_data.setdefault("reviews", []).append(frev)
+                if fsid in fsub_map:
+                    fsub_map[fsid]["status"] = "reviewed"
+            for nft in new_fpga_tasks:
+                tid = nft.get("id")
+                if not tid:
+                    continue
+                idx = next((i for i, t in enumerate(ft_data.get("tasks", [])) if t.get("id") == tid), None)
+                if idx is not None:
+                    ft_data["tasks"][idx] = nft
+                else:
+                    ft_data.setdefault("tasks", []).append(nft)
+            write_json(DATA_FILES["fpga_tasks"], ft_data)
+            write_json(DATA_FILES["fpga_submissions"], fs_data)
+
+        # 7. Optional PCB mentor reviews
+        pcb_reviews = payload.get("pcb_reviews", [])
+        if pcb_reviews:
+            pp_data = read_json(DATA_FILES["pcb_progress"], {"attempts": {}, "checklist_done": {}, "submissions": [], "reviews": [], "next_sub_id": 1})
+            psub_map = {s["id"]: s for s in pp_data.get("submissions", [])}
+            for prev in pcb_reviews:
+                psid = prev.get("submission_id")
+                if not psid:
+                    continue
+                prev.setdefault("reviewed_at", now_iso())
+                idx = next((i for i, r in enumerate(pp_data.get("reviews", [])) if r.get("submission_id") == psid), None)
+                if idx is not None:
+                    pp_data["reviews"][idx] = prev
+                else:
+                    pp_data.setdefault("reviews", []).append(prev)
+                if psid in psub_map:
+                    psub_map[psid]["status"] = "reviewed"
+            write_json(DATA_FILES["pcb_progress"], pp_data)
 
         write_json(DATA_FILES["submissions"], s_data)
         write_json(DATA_FILES["reviews"], r_data)
@@ -952,6 +1079,204 @@ def handle_note_delete(payload: dict[str, Any]) -> dict[str, Any]:
         }
 
 
+def _next_fpga_task_id(tasks: list[dict[str, Any]]) -> str:
+    max_num = 0
+    for t in tasks:
+        m = re.match(r"^FPGA-(\d+)$", str(t.get("id") or ""))
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    return f"FPGA-{max_num + 1:02d}"
+
+
+def handle_fpga_draft(payload: dict[str, Any]) -> dict[str, Any]:
+    task_id = str(payload.get("task_id") or "").strip()
+    if not task_id:
+        raise ValueError("缺少 task_id")
+    with DATA_LOCK:
+        fs = read_json(DATA_FILES["fpga_submissions"], {"next_submission_id": 1, "drafts": {}, "submissions": [], "reviews": []})
+        fs.setdefault("drafts", {})[task_id] = {
+            "task_id": task_id,
+            "waveforms": payload.get("waveforms") or {},
+            "thinking_answers": payload.get("thinking_answers") or {},
+            "updated_at": now_iso(),
+        }
+        write_json(DATA_FILES["fpga_submissions"], fs)
+        return {"ok": True, "version": compute_data_version()}
+
+
+def handle_fpga_submit(payload: dict[str, Any]) -> dict[str, Any]:
+    task_id = str(payload.get("task_id") or "").strip()
+    if not task_id:
+        raise ValueError("缺少 task_id")
+    with DATA_LOCK:
+        ft_data = read_json(DATA_FILES["fpga_tasks"], {"tasks": []})
+        task = next((t for t in ft_data.get("tasks", []) if t.get("id") == task_id), None)
+        if not task:
+            raise ValueError(f"未找到 FPGA 时序任务 {task_id}")
+        fs = read_json(DATA_FILES["fpga_submissions"], {"next_submission_id": 1, "drafts": {}, "submissions": [], "reviews": []})
+        next_id = int(fs.get("next_submission_id", len(fs.get("submissions", [])) + 1))
+        sub_id = f"FSUB-{next_id:04d}"
+        entry = {
+            "id": sub_id,
+            "task_id": task_id,
+            "waveforms": payload.get("waveforms") or {},
+            "thinking_answers": payload.get("thinking_answers") or {},
+            "auto_grade": payload.get("auto_grade") or {},
+            "submitted_at": now_iso(),
+            "status": "pending_review",
+        }
+        fs.setdefault("submissions", []).append(entry)
+        fs["next_submission_id"] = next_id + 1
+        fs.setdefault("drafts", {})[task_id] = {
+            "task_id": task_id,
+            "waveforms": entry["waveforms"],
+            "thinking_answers": entry["thinking_answers"],
+            "updated_at": entry["submitted_at"],
+        }
+        write_json(DATA_FILES["fpga_submissions"], fs)
+        regenerate_ai_summary()
+        prompt_text = f"我刚在 HW-LAB 的「⏱️ FPGA 时序」提交了 {task_id}（{task.get('title', '')}）的手绘时序图与思考题（{sub_id}），请读取本地数据逐拍帮我批改！"
+        return {
+            "ok": True,
+            "submission_id": sub_id,
+            "ai_prompt": prompt_text,
+            "version": compute_data_version(),
+        }
+
+
+def handle_fpga_task_create(payload: dict[str, Any]) -> dict[str, Any]:
+    title = str(payload.get("title") or "").strip()
+    verilog = str(payload.get("verilog") or "").strip()
+    cycles = max(4, min(24, int(payload.get("cycles") or 12)))
+    signals = payload.get("signals") or []
+    if not title or not verilog or not isinstance(signals, list) or not signals:
+        raise ValueError("请填写题目标题、Verilog 代码及至少 1 个信号行")
+    with DATA_LOCK:
+        ft_data = read_json(DATA_FILES["fpga_tasks"], {"version": 1, "default_task_id": "FPGA-02", "tasks": []})
+        tasks = ft_data.setdefault("tasks", [])
+        tid = str(payload.get("id") or "").strip() or _next_fpga_task_id(tasks)
+        norm_sigs = []
+        for s in signals:
+            sname = str(s.get("name") or "").strip()
+            if not sname:
+                continue
+            kind = str(s.get("kind") or "reg").lower()
+            if kind not in ("input", "reg", "wire"):
+                kind = "reg"
+            width = max(1, int(s.get("width") or 1))
+            reset_v = str(s.get("reset", "0"))
+            sig_obj: dict[str, Any] = {
+                "name": sname,
+                "kind": kind,
+                "width": width,
+                "reset": reset_v,
+                "desc": str(s.get("desc") or ""),
+            }
+            if s.get("format"):
+                sig_obj["format"] = str(s["format"])
+            if isinstance(s.get("options"), list) and s["options"]:
+                sig_obj["options"] = [str(x) for x in s["options"]]
+            if kind == "input":
+                vals = [str(x) for x in (s.get("values") or [])]
+                if len(vals) < cycles:
+                    vals.extend([vals[-1] if vals else reset_v] * (cycles - len(vals)))
+                sig_obj["values"] = vals[:cycles]
+            elif s.get("expected"):
+                exp = [str(x) for x in s["expected"]]
+                if len(exp) < cycles:
+                    exp.extend([exp[-1] if exp else reset_v] * (cycles - len(exp)))
+                sig_obj["expected"] = exp[:cycles]
+            norm_sigs.append(sig_obj)
+        if not norm_sigs:
+            raise ValueError("请提供至少 1 个有效信号名")
+        new_task = {
+            "id": tid,
+            "order": len(tasks) + 1,
+            "title": title,
+            "module_name": str(payload.get("module_name") or "custom_rtl").strip(),
+            "difficulty": str(payload.get("difficulty") or "自定义练习").strip(),
+            "params_label": str(payload.get("params_label") or f"{cycles} 拍").strip(),
+            "verified_by": str(payload.get("verified_by") or "").strip(),
+            "cycles": cycles,
+            "goal": str(payload.get("goal") or "通过手画时序图理解该 Verilog 模块的逐拍行为。").strip(),
+            "instructions": str(payload.get("instructions") or "先推演每个 REG 上升沿更新后的值，再画出组合 WIRE。").strip(),
+            "verilog": verilog,
+            "signals": norm_sigs,
+            "cycle_notes": {str(k): str(v) for k, v in (payload.get("cycle_notes") or {}).items()},
+            "thinking_questions": payload.get("thinking_questions") or [],
+            "source": str(payload.get("source") or "custom"),
+            "created_at": now_iso(),
+        }
+        tasks.append(new_task)
+        write_json(DATA_FILES["fpga_tasks"], ft_data)
+        return {"ok": True, "task": new_task, "version": compute_data_version()}
+
+
+def handle_fpga_generate(payload: dict[str, Any]) -> dict[str, Any]:
+    topic = str(payload.get("topic_or_code") or "").strip()
+    cycles = max(6, min(20, int(payload.get("cycles") or 12)))
+    if not topic:
+        raise ValueError("请输入你想练习的 FPGA 主题，或粘贴一段 Verilog 代码")
+    cfg = read_json(AI_CONFIG_FILE, dict(qa_engine.DEFAULT_AI_CONFIG))
+    generated = qa_engine.generate_fpga_timing_task(cfg, topic, cycles=cycles)
+    return handle_fpga_task_create(generated)
+
+
+def handle_pcb_attempt(payload: dict[str, Any]) -> dict[str, Any]:
+    drill_id = str(payload.get("drill_id") or "").strip()
+    if not drill_id:
+        raise ValueError("缺少 drill_id")
+    with DATA_LOCK:
+        pp = read_json(DATA_FILES["pcb_progress"], {"attempts": {}, "checklist_done": {}, "submissions": [], "reviews": [], "next_sub_id": 1})
+        att = {
+            "drill_id": drill_id,
+            "status": str(payload.get("status") or "in_progress"),
+            "score": int(payload.get("score") or 0),
+            "found_bugs": payload.get("found_bugs") or [],
+            "answers": payload.get("answers") or {},
+            "note": str(payload.get("note") or ""),
+            "updated_at": now_iso(),
+        }
+        pp.setdefault("attempts", {})[drill_id] = att
+
+        ai_prompt = ""
+        sub_id = ""
+        if payload.get("send_to_mentor"):
+            nid = int(pp.get("next_sub_id", len(pp.get("submissions", [])) + 1))
+            sub_id = f"PSUB-{nid:04d}"
+            pp.setdefault("submissions", []).append(
+                {
+                    "id": sub_id,
+                    "drill_id": drill_id,
+                    "score": att["score"],
+                    "note": att["note"],
+                    "submitted_at": now_iso(),
+                    "status": "pending_review",
+                }
+            )
+            pp["next_sub_id"] = nid + 1
+            ai_prompt = f"我刚在 HW-LAB「📐 PCB 绘图」提交了 {drill_id} 的审图心得/疑问（{sub_id}），请帮我点评并结合我的 81 路功率板 / Zynq 核心板讲讲实操！"
+
+        write_json(DATA_FILES["pcb_progress"], pp)
+        if payload.get("send_to_mentor"):
+            regenerate_ai_summary()
+        return {"ok": True, "submission_id": sub_id, "ai_prompt": ai_prompt, "version": compute_data_version()}
+
+
+def handle_pcb_checklist(payload: dict[str, Any]) -> dict[str, Any]:
+    with DATA_LOCK:
+        pp = read_json(DATA_FILES["pcb_progress"], {"attempts": {}, "checklist_done": {}, "submissions": [], "reviews": [], "next_sub_id": 1})
+        if payload.get("reset_all"):
+            pp["checklist_done"] = {}
+        else:
+            iid = str(payload.get("item_id") or "").strip()
+            if not iid:
+                raise ValueError("缺少 item_id")
+            pp.setdefault("checklist_done", {})[iid] = bool(payload.get("done", False))
+        write_json(DATA_FILES["pcb_progress"], pp)
+        return {"ok": True, "version": compute_data_version()}
+
+
 class HWLabHandler(BaseHTTPRequestHandler):
     server_version = "HWLab/1.0"
 
@@ -1182,6 +1507,18 @@ class HWLabHandler(BaseHTTPRequestHandler):
                 res = handle_note_rename(payload)
             elif path == "/api/note/delete":
                 res = handle_note_delete(payload)
+            elif path == "/api/fpga/draft":
+                res = handle_fpga_draft(payload)
+            elif path == "/api/fpga/submit":
+                res = handle_fpga_submit(payload)
+            elif path == "/api/fpga/task/create":
+                res = handle_fpga_task_create(payload)
+            elif path == "/api/fpga/generate":
+                res = handle_fpga_generate(payload)
+            elif path == "/api/pcb/attempt":
+                res = handle_pcb_attempt(payload)
+            elif path == "/api/pcb/checklist":
+                res = handle_pcb_checklist(payload)
             elif path == "/api/mentor/apply":
                 res = handle_mentor_apply(payload)
             else:

@@ -1,0 +1,958 @@
+{
+  "version": 2,
+  "default_task_id": "FPGA-02",
+  "tasks": [
+    {
+      "id": "FPGA-01",
+      "order": 1,
+      "title": "任务 01 · 可暂停换向流水灯 (led_walk)",
+      "module_name": "led_walk",
+      "difficulty": "入门热身",
+      "params_label": "PERIOD = 4",
+      "verified_by": "ModelSim 10.4 (PASS P01)",
+      "cycles": 10,
+      "goal": "吃透组合条件 cnt_max 让计数器归零与 LED 移位同拍对齐、以及 en=0 暂停时如何保留进度。",
+      "instructions": "复位在时钟沿 1 之前释放（初值见 R 列）。先看 en/rev 输入，逐拍推演 cnt、组合标志 cnt_max、四位 led 和单拍 tick。",
+      "verilog": "`timescale 1ns/1ps\nmodule led_walk #(\n    parameter PERIOD = 4  // 仿真缩小为 4 拍（50MHz 上板为 12_500_000）\n) (\n    input  wire       clk,\n    input  wire       rst_n, // 低有效异步复位\n    input  wire       en,    // 1=运行计数，0=暂停并保留进度\n    input  wire       rev,   // 0=左移正向，1=右移反向\n    output reg  [3:0] led,\n    output reg        tick   // 走动当拍输出 1 拍高电平\n);\n    reg  [31:0] cnt;\n    wire        cnt_max = (cnt == PERIOD - 1);\n\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) begin\n            cnt  <= 32'd0;\n            led  <= 4'b0001;\n            tick <= 1'b0;\n        end else begin\n            if (!en) begin\n                // 情况 1：暂停（保留 cnt 与 led，tick 归零）\n                tick <= 1'b0;\n            end else if (cnt_max) begin\n                // 情况 2：运行中且计数满 PERIOD-1 → 归零、移灯、发 1 拍 tick\n                cnt  <= 32'd0;\n                tick <= 1'b1;\n                if (!rev) begin\n                    if (led == 4'b1000) begin\n                        led <= 4'b0001; // 正向到顶回绕\n                    end else begin\n                        led <= led << 1;\n                    end\n                end else begin\n                    if (led == 4'b0001) begin\n                        led <= 4'b1000; // 反向到底回绕\n                    end else begin\n                        led <= led >> 1;\n                    end\n                end\n            end else begin\n                // 情况 3：运行中但未计满 → 计数加 1，tick 保持 0\n                cnt  <= cnt + 32'd1;\n                tick <= 1'b0;\n            end\n        end\n    end\nendmodule",
+      "signals": [
+        {
+          "name": "en",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "desc": "运行使能（0=暂停保持）"
+        },
+        {
+          "name": "rev",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "desc": "方向控制（0=左移，1=右移）"
+        },
+        {
+          "name": "cnt",
+          "kind": "reg",
+          "width": 32,
+          "format": "dec",
+          "reset": "0",
+          "expected": [
+            "1",
+            "2",
+            "3",
+            "3",
+            "3",
+            "0",
+            "1",
+            "2",
+            "3",
+            "0"
+          ],
+          "options": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "desc": "分频计数器（0 → 3 循环）"
+        },
+        {
+          "name": "cnt_max",
+          "kind": "wire",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0"
+          ],
+          "desc": "组合逻辑：cnt == PERIOD - 1"
+        },
+        {
+          "name": "led",
+          "kind": "reg",
+          "width": 4,
+          "format": "bin",
+          "reset": "0001",
+          "expected": [
+            "0001",
+            "0001",
+            "0001",
+            "0001",
+            "0001",
+            "1000",
+            "1000",
+            "1000",
+            "1000",
+            "0100"
+          ],
+          "options": [
+            "0001",
+            "0010",
+            "0100",
+            "1000"
+          ],
+          "desc": "4 位流水灯状态"
+        },
+        {
+          "name": "tick",
+          "kind": "reg",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "1"
+          ],
+          "desc": "移灯当拍高一拍脉冲"
+        }
+      ],
+      "cycle_notes": {
+        "3": "第 3 拍 cnt 涨到 3（= PERIOD-1），组合信号 cnt_max 立刻变 1，但此时还没到下一沿，LED 仍保持 0001。",
+        "4": "第 4 拍虽然 cnt_max=1，但 en=0 进了「情况 1 暂停分支」，所以 cnt 稳稳保留为 3、tick 保持 0！",
+        "5": "暂停期间 rev 切为 1，但因为 en=0 不走动，cnt 依旧保留为 3，不丢进度。",
+        "6": "第 6 拍 en 恢复为 1 且上一拍 cnt_max=1，进入「情况 2」：cnt 归零、led 反向回绕成 1000、tick 拉高一拍！",
+        "7": "第 7 拍 cnt 变为 1，进入「情况 3」，tick 自动回落为 0。",
+        "10": "再次累计满 4 拍，第 10 拍反向右移 1000 → 0100，tick 再出一拍脉冲。"
+      },
+      "thinking_questions": [
+        {
+          "id": "q1",
+          "prompt": "为什么用组合逻辑 wire cnt_max = (cnt == PERIOD - 1)，而不在第一个 always 里先用寄存器打一拍 cnt_flag？"
+        },
+        {
+          "id": "q2",
+          "prompt": "看你画的第 4、5、6 拍：暂停 2 拍期间改了方向 rev，恢复运行第 6 拍按哪个方向走？暂停会不会丢掉前 3 拍计数？"
+        },
+        {
+          "id": "q3",
+          "prompt": "如果刚走完一步（tick=1）立刻把 en 拉低暂停，下一拍 tick 会不会一直卡在 1？看代码哪一行保证了它归零？"
+        }
+      ]
+    },
+    {
+      "id": "FPGA-02",
+      "order": 2,
+      "title": "任务 02 · 按键两级同步消抖与单脉冲 (key_event)",
+      "module_name": "key_event",
+      "difficulty": "当前主攻 🔥",
+      "params_label": "STABLE = 3",
+      "verified_by": "ModelSim 10.4 (PASS P02)",
+      "cycles": 16,
+      "goal": "100% 还原 02_key/timing.html 的 16 拍练习：彻底吃透两级打拍延迟、抖动清零计数、STABLE-1 判据与单周期 press 脉冲！",
+      "instructions": "复位在时钟沿 1 之前解除。先推演各 REG 在时钟上升沿更新后的值，再立刻画出组合 WIRE 信号；cnt 一行填十进制数字。",
+      "verilog": "`timescale 1ns/1ps\nmodule key_event #(\n    parameter STABLE = 3  // 仿真缩小为 3 拍（50MHz 上板为 1_000_000 = 20ms）\n) (\n    input  wire clk,\n    input  wire rst_n,  // 低有效异步复位\n    input  wire key_n,  // 原始按键，按下为 0，松开为 1\n    output reg  down,   // 已确认的状态，按住期间为 1\n    output reg  press   // 确认一次新按下时，只输出一拍 1\n);\n    // 1. 两级同步寄存器（降低亚稳态传播概率，复位默认松开=1）\n    reg meta_n;\n    reg sync_n;\n\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) begin\n            meta_n <= 1'b1;\n            sync_n <= 1'b1;\n        end else begin\n            meta_n <= key_n;\n            sync_n <= meta_n;\n        end\n    end\n\n    // 2. 组合逻辑：统一用 1 表示按下，比较采样值与已确认状态\n    reg  [31:0] cnt;\n    wire        sampled_down = ~sync_n;\n    wire        different    = (sampled_down != down);\n    wire        confirm      = different && (cnt == STABLE - 1);\n\n    // 3. 消抖状态机：3 支互斥清晰嵌套（未变化 → 确认切换 → 继续计数）\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) begin\n            cnt   <= 32'd0;\n            down  <= 1'b0;\n            press <= 1'b0;\n        end else begin\n            if (!different) begin\n                // 情况 1：采样值与已确认状态一致（未按 / 抖动弹回 / 持续长按）\n                cnt   <= 32'd0;\n                press <= 1'b0;\n            end else if (confirm) begin\n                // 情况 2：状态持续不同满 STABLE 拍（cnt == STABLE - 1）→ 正式确认！\n                cnt  <= 32'd0;\n                down <= sampled_down;\n                if (sampled_down) begin\n                    press <= 1'b1; // 仅确认“按下”当拍输出 1 拍高脉冲\n                end else begin\n                    press <= 1'b0; // 确认“松开”不发脉冲\n                end\n            end else begin\n                // 情况 3：状态不同但稳定拍数还不够 → 继续计数，暂不改 down\n                cnt   <= cnt + 32'd1;\n                press <= 1'b0;\n            end\n        end\n    end\nendmodule",
+      "signals": [
+        {
+          "name": "key_n",
+          "kind": "input",
+          "width": 1,
+          "reset": "1",
+          "values": [
+            "1",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "原始按键输入（0=按下，1=松开）"
+        },
+        {
+          "name": "meta_n",
+          "kind": "reg",
+          "width": 1,
+          "reset": "1",
+          "expected": [
+            "1",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "第一级同步寄存器"
+        },
+        {
+          "name": "sync_n",
+          "kind": "reg",
+          "width": 1,
+          "reset": "1",
+          "expected": [
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "第二级同步寄存器（比 meta_n 晚一拍）"
+        },
+        {
+          "name": "sampled_down",
+          "kind": "wire",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "desc": "组合逻辑：~sync_n（1=采到按下）"
+        },
+        {
+          "name": "different",
+          "kind": "wire",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "0",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "组合逻辑：sampled_down != down"
+        },
+        {
+          "name": "cnt",
+          "kind": "reg",
+          "width": 32,
+          "format": "dec",
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "2",
+            "0",
+            "1",
+            "2",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "options": [
+            "0",
+            "1",
+            "2"
+          ],
+          "desc": "连续不同状态拍数计数器"
+        },
+        {
+          "name": "confirm",
+          "kind": "wire",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "组合逻辑：different && (cnt == STABLE-1)"
+        },
+        {
+          "name": "down",
+          "kind": "reg",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "desc": "消抖后已确认的按键状态"
+        },
+        {
+          "name": "press",
+          "kind": "reg",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "新按下单周期脉冲（只高 1 拍）"
+        }
+      ],
+      "cycle_notes": {
+        "5": "第 5 拍 key_n 首次变 0 → meta_n 采样变 0；但 sync_n 读的是上一拍 meta_n=1，仍为 1（晚一拍）！",
+        "6": "第 6 拍 sync_n 终于变 0 → 组合逻辑 sampled_down 和 different 立即在本拍变 1！cnt 因上一拍 different=0 仍为 0。",
+        "7": "第 7 拍按键出现抖动回弹（key_n=1）→ meta_n 变 1，但 sync_n 读上一拍 meta_n=0 仍为 0，cnt 进入「情况 3」加到 1。",
+        "8": "关键拍！第 8 拍 sync_n 传来了上一拍的抖动（sync_n<=1），cnt 因上一拍 different=1 暂时加到 2；但本拍 sync_n 变 1 后，组合逻辑 sampled_down 和 different 立刻跌回 0，所以 confirm 保持 0！",
+        "9": "抖动清零拍！因上一拍 different=0，第 9 拍进入「情况 1」直接把 cnt 清零（2→0），重新计数！同时 sync_n 重新变 0，different 又拉回 1。",
+        "10": "稳定按下后进入「情况 3」，计数重新开始：cnt 变为 1。",
+        "11": "第 11 拍 cnt 涨到 2（= STABLE-1）且 different=1 → 组合信号 confirm 在本拍立刻变 1（准备触发确认）！",
+        "12": "确认按下拍！上一拍 confirm=1 且 sampled_down=1 → 进入「情况 2」：down<=1、press<=1、cnt<=0！同时因 down 变 1，组合逻辑 different 和 confirm 立刻归 0！",
+        "13": "单脉冲结束拍！因上一拍 different=0，进入「情况 1」press 自动回落为 0；长按期间 down 保持 1，不会再触发。"
+      },
+      "thinking_questions": [
+        {
+          "id": "q1",
+          "prompt": "为什么要使用两级寄存器（meta_n → sync_n）同步外部按键信号？同步和消抖各自解决什么问题？"
+        },
+        {
+          "id": "q2",
+          "prompt": "为什么 confirm 判断条件写 cnt == STABLE - 1，而不是 cnt == STABLE？"
+        },
+        {
+          "id": "q3",
+          "prompt": "在你画的 16 拍波形中，抖动导致 cnt 被清零的是第几拍？down 和 press 首次变高是第几拍？"
+        },
+        {
+          "id": "q4",
+          "prompt": "为什么长按按键不松手时，press 只输出一个时钟周期的高电平？"
+        },
+        {
+          "id": "q5",
+          "prompt": "为什么 confirm 用组合逻辑 wire，而 press 用时序寄存器 reg？"
+        }
+      ]
+    },
+    {
+      "id": "FPGA-03",
+      "order": 3,
+      "title": "任务 03 · 同步清零饱和毫秒秒表 (ms_timer)",
+      "module_name": "ms_timer",
+      "difficulty": "控制优先级",
+      "params_label": "LIMIT = 3",
+      "verified_by": "ModelSim 10.4 (PASS P03)",
+      "cycles": 12,
+      "goal": "掌握控制优先级（clear > 计数）、饱和上限保持不回绕，以及组合输出 full 如何紧跟 elapsed 同拍变高。",
+      "instructions": "根据 clear、run、tick_ms 三路控制信号，逐拍填写 elapsed 数值并画出组合信号 full。",
+      "verilog": "`timescale 1ns/1ps\nmodule ms_timer #(\n    parameter LIMIT = 3  // 仿真缩小为 3（实际常用 9999，范围 1~65535）\n) (\n    input  wire        clk,\n    input  wire        rst_n,   // 低有效异步复位\n    input  wire        clear,   // 同步清零（优先级高于计数）\n    input  wire        run,     // 1=允许计时，0=暂停\n    input  wire        tick_ms, // 1 毫秒节拍脉冲\n    output reg  [15:0] elapsed, // 已计毫秒数\n    output wire        full     // 组合输出：到达上限即为 1\n);\n    assign full = (elapsed == LIMIT);\n\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) begin\n            // 最高优先级：异步复位\n            elapsed <= 16'd0;\n        end else if (clear) begin\n            // 第二优先级：同步清零（即使同时 run=1 && tick_ms=1 也优先清零）\n            elapsed <= 16'd0;\n        end else if (run && tick_ms && !full) begin\n            // 第三优先级：运行中、来节拍、且尚未到顶 → 累加 1\n            elapsed <= elapsed + 16'd1;\n        end\n    end\nendmodule",
+      "signals": [
+        {
+          "name": "clear",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "同步清零（高有效，最高优先级）"
+        },
+        {
+          "name": "run",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "1",
+            "1",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "0"
+          ],
+          "desc": "运行使能（0=暂停）"
+        },
+        {
+          "name": "tick_ms",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "1",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "desc": "毫秒节拍脉冲"
+        },
+        {
+          "name": "elapsed",
+          "kind": "reg",
+          "width": 16,
+          "format": "dec",
+          "reset": "0",
+          "expected": [
+            "1",
+            "1",
+            "1",
+            "2",
+            "3",
+            "3",
+            "3",
+            "3",
+            "0",
+            "1",
+            "2",
+            "2"
+          ],
+          "options": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "desc": "饱和计数值（0 ~ LIMIT）"
+        },
+        {
+          "name": "full",
+          "kind": "wire",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "组合输出：elapsed == LIMIT"
+        }
+      ],
+      "cycle_notes": {
+        "1": "run=1 且 tick_ms=1，elapsed 0 → 1。",
+        "3": "第 3 拍虽然来了 tick_ms=1，但 run=0 处于暂停，节拍被丢弃不计数（恢复后也不补算）！",
+        "5": "elapsed 涨到 3（= LIMIT），组合信号 full 立即在本拍拉高为 1！",
+        "6": "虽然 run=1 且 tick_ms=1，但 !full 为假，elapsed 饱和保持在 3 绝不回绕到 0。",
+        "9": "冲突判决拍！clear=1 与 run=1, tick_ms=1 同时到来：因为 else if (clear) 排在前面，优先清零 elapsed→0，full 同步归 0！"
+      },
+      "thinking_questions": [
+        {
+          "id": "q1",
+          "prompt": "看第 9 拍：clear、run、tick_ms 同时为 1 时，为什么结果是 0 而不是 1？代码里哪一行决定了优先级？"
+        },
+        {
+          "id": "q2",
+          "prompt": "为什么 full 用 assign 组合赋值，而不是在 always 块里用 reg 更新？如果改成 reg 会有什么时序差别？"
+        },
+        {
+          "id": "q3",
+          "prompt": "第 3 拍暂停期间来的 tick_ms=1，在第 4 拍恢复运行后会被补算吗？"
+        }
+      ]
+    },
+    {
+      "id": "FPGA-04",
+      "order": 4,
+      "title": "任务 04 · 反应力裁判 6 状态机 FSM (reaction)",
+      "module_name": "reaction",
+      "difficulty": "状态机核心",
+      "params_label": "WAIT_MS = 2, LIMIT = 3",
+      "verified_by": "ModelSim 10.4 (PASS P04)",
+      "cycles": 14,
+      "goal": "看懂有限状态机（FSM）如何按清晰嵌套分支响应事件跳转：体验「抢跑 → 重开 → 等待满 2 拍 → 计时 2ms → 成功出单拍 valid」。",
+      "instructions": "state 一行可直接点选状态（填数字 0~5 或 1:WAIT 均判对！），wait_cnt 和 score 填十进制数，valid 画 0/1 波形。",
+      "verilog": "`timescale 1ns/1ps\nmodule reaction #(\n    parameter WAIT_MS = 2,\n    parameter LIMIT   = 3\n) (\n    input  wire        clk,\n    input  wire        rst_n,\n    input  wire        press,   // 单拍按键脉冲\n    input  wire        tick_ms, // 毫秒节拍脉冲\n    output reg  [2:0]  state,   // 0:IDLE 1:WAIT 2:RUN 3:WIN 4:EARLY 5:TOUT\n    output reg  [15:0] score,   // 反应时间成绩（ms）\n    output reg         valid    // 仅进入 WIN 当拍高一拍\n);\n    localparam IDLE  = 3'd0;\n    localparam WAIT  = 3'd1;\n    localparam RUN   = 3'd2;\n    localparam WIN   = 3'd3;\n    localparam EARLY = 3'd4;\n    localparam TOUT  = 3'd5;\n\n    reg [31:0] wait_cnt; // 内部等待节拍计数器（时序图可一并观察）\n\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) begin\n            state    <= IDLE;\n            wait_cnt <= 32'd0;\n            score    <= 16'd0;\n            valid    <= 1'b0;\n        end else begin\n            // 默认每拍拉低，仅在 RUN 成功按键进入 WIN 的那一拍拉高 1 拍\n            valid <= 1'b0;\n\n            case (state)\n                IDLE, WIN, EARLY, TOUT: begin\n                    if (press) begin\n                        state    <= WAIT;\n                        wait_cnt <= 32'd0;\n                        score    <= 16'd0;\n                    end\n                end\n\n                WAIT: begin\n                    if (press) begin\n                        // 等待期间提前按键 → 抢跑\n                        state    <= EARLY;\n                        wait_cnt <= 32'd0;\n                        score    <= 16'd0;\n                    end else if (tick_ms) begin\n                        if (wait_cnt == WAIT_MS - 1) begin\n                            // 等满 WAIT_MS 个节拍 → 正式进入计时\n                            state    <= RUN;\n                            wait_cnt <= 32'd0;\n                            score    <= 16'd0;\n                        end else begin\n                            wait_cnt <= wait_cnt + 32'd1;\n                        end\n                    end\n                end\n\n                RUN: begin\n                    // 判决优先级：已满超时 > 按键锁定成功 > 毫秒节拍加 1\n                    if (score == LIMIT) begin\n                        state <= TOUT;\n                    end else if (press) begin\n                        state <= WIN;\n                        valid <= 1'b1;\n                    end else if (tick_ms) begin\n                        score <= score + 16'd1;\n                    end\n                end\n\n                default: begin\n                    state    <= IDLE;\n                    wait_cnt <= 32'd0;\n                    score    <= 16'd0;\n                end\n            endcase\n        end\n    end\nendmodule",
+      "signals": [
+        {
+          "name": "press",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "0",
+            "1",
+            "0",
+            "1",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0"
+          ],
+          "desc": "单拍按键脉冲"
+        },
+        {
+          "name": "tick_ms",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "0",
+            "1",
+            "1",
+            "0",
+            "1",
+            "0"
+          ],
+          "desc": "毫秒节拍脉冲"
+        },
+        {
+          "name": "state",
+          "kind": "reg",
+          "width": 3,
+          "format": "enum",
+          "reset": "0:IDLE",
+          "expected": [
+            "0:IDLE",
+            "1:WAIT",
+            "1:WAIT",
+            "4:EARLY",
+            "4:EARLY",
+            "1:WAIT",
+            "1:WAIT",
+            "2:RUN",
+            "2:RUN",
+            "2:RUN",
+            "2:RUN",
+            "3:WIN",
+            "3:WIN",
+            "3:WIN"
+          ],
+          "options": [
+            "0:IDLE",
+            "1:WAIT",
+            "2:RUN",
+            "3:WIN",
+            "4:EARLY",
+            "5:TOUT"
+          ],
+          "desc": "裁判状态机当前状态"
+        },
+        {
+          "name": "wait_cnt",
+          "kind": "reg",
+          "width": 32,
+          "format": "dec",
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "options": [
+            "0",
+            "1"
+          ],
+          "desc": "内部等待节拍计数器"
+        },
+        {
+          "name": "score",
+          "kind": "reg",
+          "width": 16,
+          "format": "dec",
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "2",
+            "2",
+            "2",
+            "2"
+          ],
+          "options": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "desc": "反应时间成绩（ms）"
+        },
+        {
+          "name": "valid",
+          "kind": "reg",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0"
+          ],
+          "desc": "有效成绩单拍提示脉冲"
+        }
+      ],
+      "cycle_notes": {
+        "2": "待机状态下按了一次键，进入 1:WAIT，wait_cnt 与 score 保持 0。",
+        "4": "还在 1:WAIT 就按下键 → 立刻判 4:EARLY（抢跑），wait_cnt 顺手清零，valid 保持 0！",
+        "6": "抢跑后再次按下键，直接开启新一局 → 重新进入 1:WAIT。",
+        "8": "第 7 拍 wait_cnt=1，第 8 拍再采到 tick_ms 且 wait_cnt==WAIT_MS-1 → 正式进入 2:RUN 开始计时！",
+        "11": "第 10、11 拍各来 1 个 tick_ms，score 依次计到 1、2。",
+        "12": "2:RUN 状态下按下键 → 锁定成绩 score=2，跳入 3:WIN，且 valid 仅在本拍拉高为 1！",
+        "13": "因开头写了默认赋值 valid <= 1'b0，第 13 拍 valid 自动回落 0，后续 tick_ms 不再改动锁定的成绩。"
+      },
+      "thinking_questions": [
+        {
+          "id": "q1",
+          "prompt": "代码在 case 之前先写了一句 `valid <= 1'b0;`，进入 WIN 时又写 `valid <= 1'b1;`。这利用了 Verilog 的什么赋值规则？"
+        },
+        {
+          "id": "q2",
+          "prompt": "在 RUN 状态下，如果某拍开始前 score 还没满，但同时来了 press=1 和 tick_ms=1，成绩会加 1 吗？"
+        },
+        {
+          "id": "q3",
+          "prompt": "如果第 11 拍刚把 score 加到 LIMIT（3），那进入 5:TOUT 超时状态是在第 11 拍还是第 12 拍？"
+        }
+      ]
+    },
+    {
+      "id": "FPGA-05",
+      "order": 5,
+      "title": "任务 05 · UART 8N1 单字节发送器 (byte_tx)",
+      "module_name": "byte_tx",
+      "difficulty": "接口串并转换",
+      "params_label": "CLKS_PER_BIT = 2, data = 8'h96",
+      "verified_by": "ModelSim 10.4 (PASS P05)",
+      "cycles": 14,
+      "goal": "画懂 UART 8N1 帧结构（空闲1 → 起始0 → D0~D7 低位先发）、每 bit 保持 2 拍，以及发送中途改 data/拉 start 为何被屏蔽。",
+      "instructions": "提示：8'h96 的二进制是 1001_0110，从低位到高位依次是 D0=0, D1=1, D2=1, D3=0, D4=1, D5=0！观察第 4 拍外部 data 改成 00、第 5 拍再给 start=1 时波形怎么走。",
+      "verilog": "`timescale 1ns/1ps\nmodule byte_tx #(\n    parameter CLKS_PER_BIT = 2  // 仿真缩小为每位 2 拍（115200bps@50MHz 为 434）\n) (\n    input  wire       clk,\n    input  wire       rst_n,\n    input  wire       start, // 空闲时高一拍启动发送\n    input  wire [7:0] data,  // 待发字节（启动当拍锁存）\n    output reg        tx,    // UART 8N1 串口线（空闲=1，起始=0，低位先发）\n    output reg        busy\n);\n    reg [9:0]  shift;   // {停止位1, data[7:0], 起始位0}\n    reg [3:0]  bit_idx; // 当前发送第几位（0=起始, 1~8=D0~D7, 9=停止）\n    reg [31:0] clk_cnt; // 当前位已持续的时钟拍数\n\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) begin\n            busy    <= 1'b0;\n            tx      <= 1'b1;\n            shift   <= 10'h3FF;\n            bit_idx <= 4'd0;\n            clk_cnt <= 32'd0;\n        end else begin\n            if (!busy) begin\n                // 状态 1：空闲态，监听 start 脉冲\n                if (start) begin\n                    busy    <= 1'b1;\n                    shift   <= {1'b1, data, 1'b0}; // 锁存整帧：最低位是起始位 0\n                    bit_idx <= 4'd0;\n                    clk_cnt <= 32'd0;\n                    tx      <= 1'b0;               // 立刻输出起始位 0\n                end else begin\n                    tx      <= 1'b1;\n                end\n            end else begin\n                // 状态 2：发送中（屏蔽一切新的 start 与外部 data 变化）\n                if (clk_cnt == CLKS_PER_BIT - 1) begin\n                    clk_cnt <= 32'd0;\n                    if (bit_idx == 4'd9) begin\n                        // 停止位已保持满 → 整帧结束，回到空闲\n                        busy    <= 1'b0;\n                        bit_idx <= 4'd0;\n                        tx      <= 1'b1;\n                    end else begin\n                        // 切换到下一位（低位先发）\n                        bit_idx <= bit_idx + 4'd1;\n                        shift   <= {1'b1, shift[9:1]};\n                        tx      <= shift[1];\n                    end\n                end else begin\n                    // 当前位还没保持满 CLKS_PER_BIT 拍 → 继续计数保持 tx\n                    clk_cnt <= clk_cnt + 32'd1;\n                end\n            end\n        end\n    end\nendmodule",
+      "signals": [
+        {
+          "name": "start",
+          "kind": "input",
+          "width": 1,
+          "reset": "0",
+          "values": [
+            "0",
+            "1",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ],
+          "desc": "发送启动脉冲"
+        },
+        {
+          "name": "data",
+          "kind": "input",
+          "width": 8,
+          "format": "hex",
+          "reset": "96",
+          "values": [
+            "96",
+            "96",
+            "96",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00"
+          ],
+          "desc": "输入字节（16进制）"
+        },
+        {
+          "name": "busy",
+          "kind": "reg",
+          "width": 1,
+          "reset": "0",
+          "expected": [
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "desc": "忙标志（1=正在发送，忽略新 start）"
+        },
+        {
+          "name": "bit_idx",
+          "kind": "reg",
+          "width": 4,
+          "format": "enum",
+          "reset": "IDLE",
+          "expected": [
+            "IDLE",
+            "B0",
+            "B0",
+            "B1",
+            "B1",
+            "B2",
+            "B2",
+            "B3",
+            "B3",
+            "B4",
+            "B4",
+            "B5",
+            "B5",
+            "B6"
+          ],
+          "options": [
+            "IDLE",
+            "B0",
+            "B1",
+            "B2",
+            "B3",
+            "B4",
+            "B5",
+            "B6"
+          ],
+          "desc": "当前位号（B0=起始位, B1=D0 ...）"
+        },
+        {
+          "name": "tx",
+          "kind": "reg",
+          "width": 1,
+          "reset": "1",
+          "expected": [
+            "1",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "1",
+            "1",
+            "1",
+            "0",
+            "0",
+            "1",
+            "1",
+            "0"
+          ],
+          "desc": "串口发送线（空闲=1，起始=0，低位先发）"
+        }
+      ],
+      "cycle_notes": {
+        "2": "空闲态采到 start=1 → 锁存 8'h96 到 shift，busy<=1，tx 拉低输出起始位 B0（保持第 2、3 两拍）！",
+        "4": "第 4 拍移出 D0=0（8'h96 最低位是 0）；尽管外部 data 本拍改成 00，因为已在第 2 拍锁存进 shift，发送不受丝毫影响！",
+        "5": "第 5 拍外部再拉 start=1，但因为进入了「状态 2 发送中」分支，被直接忽略。",
+        "6": "第 6、7 拍输出 D1=1；第 8、9 拍输出 D2=1。",
+        "10": "第 10、11 拍输出 D3=0；第 12、13 拍输出 D4=1；第 14 拍输出 D5=0。"
+      },
+      "thinking_questions": [
+        {
+          "id": "q1",
+          "prompt": "第 4 拍外部把 data 改成了 8'h00，为什么串口线上后面发出的依然是 8'h96 的各位？"
+        },
+        {
+          "id": "q2",
+          "prompt": "第 5 拍又来了一个 start=1，为什么不会把当前正在发的一帧打断重来？"
+        },
+        {
+          "id": "q3",
+          "prompt": "按 `CLKS_PER_BIT = 2` 计算，把整个 10 位 UART 帧（起始+8数据+停止）全部发完、busy 回到 0 是在第几拍？"
+        }
+      ]
+    }
+  ]
+}

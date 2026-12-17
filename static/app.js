@@ -54,6 +54,7 @@ const app = {
   pollHandle: null,
   offline: false
 };
+window.app = app;
 
 /* ---------- Utilities ---------- */
 function esc(str) {
@@ -414,7 +415,12 @@ function updateSidebar() {
   document.getElementById("sb-pending").textContent = st.pendingSubs.length ? `待改 ${st.pendingSubs.length}` : "";
 
   const noteCount = (app.state.notes || []).length;
+  const fpgaCount = (app.state.fpga_tasks || []).length;
+  const pcbDrills = app.state.pcb_drills || [];
+  const pcbDone = pcbDrills.filter((d) => app.state.pcb_progress?.attempts?.[d.id]?.status === "mastered").length;
   setBadge("nav-badge-practice", st.w1DrillsTodo.length ? `${st.w1DrillsTodo.length}题` : "", "alert");
+  setBadge("nav-badge-fpga", fpgaCount ? `${fpgaCount}题` : "", "");
+  setBadge("nav-badge-pcb", pcbDrills.length ? (pcbDone > 0 ? `${pcbDone}/${pcbDrills.length}` : `${pcbDrills.length}关`) : "", "");
   setBadge("nav-badge-notes", noteCount ? String(noteCount) : "", "");
   setBadge("nav-badge-weak", st.openWeaknesses.length ? String(st.openWeaknesses.length) : "", "danger");
   setBadge("nav-badge-pending", st.pendingSubs.length ? `${st.pendingSubs.length}待改` : "", "alert");
@@ -533,6 +539,8 @@ function renderCurrentView() {
   stopQuestionTimer();
   if (app.view === "today") renderToday(main);
   else if (app.view === "practice") renderPractice(main);
+  else if (app.view === "fpga") window.renderFpgaTimingView?.(main);
+  else if (app.view === "pcb") window.renderPcbDesignView?.(main);
   else if (app.view === "notes") renderNotesWorkspace(main);
   else if (app.view === "study") renderStudy(main);
   else if (app.view === "tools") renderTools(main);
@@ -1905,6 +1913,12 @@ function getCurrentQaContext() {
       };
     }
   }
+  if (app.view === "fpga" && typeof window.getFpgaActiveContext === "function") {
+    return window.getFpgaActiveContext();
+  }
+  if (app.view === "pcb" && typeof window.getPcbActiveContext === "function") {
+    return window.getPcbActiveContext();
+  }
   if (app.view === "notes" && app.selectedNoteName) {
     const n = (app.state.notes || []).find((x) => x.name === app.selectedNoteName);
     return { view: "notes", label: `笔记 · ${(n ? n.title : app.selectedNoteName).slice(0, 18)}` };
@@ -1924,7 +1938,11 @@ function updateQaContextUI() {
   lbl.textContent = `关联：${ctx.label}`;
 
   let chips = ["什么是深度磁饱和？", "磁珠和电感区别？", "0402耐压多少？", "10k 10nF 截止频率"];
-  if (ctx.question_id) {
+  if (ctx.fpga_task_id) {
+    chips = ["非阻塞赋值 <= 为什么晚一拍？", "wire 和 reg 画时序怎么区分？", "打两拍和消抖有什么区别？", "为什么判据写 STABLE - 1？"];
+  } else if (ctx.view === "pcb") {
+    chips = ["哪些器件下方必须禁止铺铜？", "4个Mark点为什么摆成梯形？", "3W原则和Stub是什么？", "CPL坐标文件有哪些字段？"];
+  } else if (ctx.question_id) {
     chips = ["这题的核心原理用大白话讲讲", "这题卡住了，给个切入思路", "3A 20mΩ 发热多少？", "什么是开尔文连接？"];
   } else if (ctx.concept_id === "C1-IND") {
     chips = ["什么是深度磁饱和？", "4A 1.2A 峰值电流怎么算？", "Irms 和 Isat 区别"];
